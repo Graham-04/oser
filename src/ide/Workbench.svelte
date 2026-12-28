@@ -192,7 +192,7 @@
     <div id="topTools">
       <button
         id="paletteButton"
-        title="Command palette (⌘ K / Ctrl+K · Space Space)"
+        title="Search OSER (⌘ K / Ctrl+K)"
         aria-label="Command palette"
         onclick={() => s?.openTool("palette")}
       >

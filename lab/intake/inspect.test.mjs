@@ -191,11 +191,15 @@ test("distinguishes standalone UI changes from compiler module changes without p
 
 test("trials require a single complete bridge and matching scan with valid WASM", () => {
   const js = Buffer.from(`
+    export const DEFAULT_INLAY_HINTS={},SIGNALS={};
+    export function readScalar(){} export function viewLayout(){}
+    export function bufferText(){} export function characterType(){}
     export const C_STANDARDS=[],CPP_STANDARDS=[],DEFAULT_C_STANDARD="",DEFAULT_CPP_STANDARD="";
     export class Playground {
       preload(){} run(){} stop(){} getFiles(){} setFiles(){} clearFiles(){}
       lsp(){} get config(){} noteActivity(){} supportsThreads(){} writeStdin(){} closeStdin(){}
-      sendSignal(){} dispose(){}
+      sendSignal(){} dispose(){} reference(){} fileRevision(){}
+      debugCommand(){} debugSource(){} debugValue(){} debugVariableRows(){} debugWriteRows(){}
     }
   `);
   const wasm = Buffer.from([0, 97, 115, 109, 1, 0, 0, 0]);
@@ -207,6 +211,10 @@ test("trials require a single complete bridge and matching scan with valid WASM"
     selectPair([...files, { kind: "html", data: Buffer.from("SECRET") }], js),
     { js, wasm },
   );
+  for (const key of ["debugCommand", "debugValue", "readScalar"]) {
+    const partial = Buffer.from(js.toString().replace(key, "missing"));
+    assert.throws(() => selectPair([{kind: "js", data: partial}, files[1]], js));
+  }
   assert.throws(() => selectPair(files.slice(1), js));
   assert.throws(() => selectPair([...files, files[1]], js));
   assert.throws(() =>
@@ -279,23 +287,4 @@ test("reviewed CORE builds reject mixed pairs, corruption and unknown selections
     assert.throws(() => verifyPair({ ...pair, [key]: undefined }, pin));
   }
   assert.throws(() => workshopCore("latest"), /Unknown OSER_CORE/);
-});
-
-test("Firefox fix leaves other ports alone and requires the reviewed sender", async () => {
-  const { firefoxBridge } = await import("../core.mjs");
-  const method = `  async #provideClang(port) {
-    try {
-      port.postMessage({result:await task});
-    } catch (error) {
-      port.postMessage({error:error.message});
-    } finally {
-      port.close();
-    }
-  }`;
-  const fixed = firefoxBridge(Buffer.from(method + "\n  other() { port.close(); }"));
-  assert.match(fixed.toString(), /result:await task/);
-  assert.match(fixed.toString(), /error:error.message/);
-  assert.equal(fixed.toString().match(/port\.close\(\)/g).length, 1);
-  assert.ok(fixed.toString().endsWith("other() { port.close(); }"));
-  assert.throws(() => firefoxBridge(fixed), /Recheck/);
 });

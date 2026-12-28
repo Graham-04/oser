@@ -994,7 +994,7 @@
 }
 @media (max-width: 640px) {
   #lab {
-    grid-template-rows: var(--header-height) minmax(535px, 1fr);
+    grid-template-rows: var(--header-height) minmax(0, 1fr);
   }
   .labbar {
     gap: 7px;
@@ -1014,9 +1014,7 @@
   #lab #reading h1 {
     font-size: 21px;
   }
-  #workspace #io {
-    grid-template-columns: minmax(0, 1fr);
-  }
+
   #lab #workspace #io #inputTabs svg {
     display: block;
   }
@@ -1066,16 +1064,6 @@
   #pips {
     display: none;
   }
-  #lab:not([data-mode="tabs"]) #workspace {
-    --bottom: 236px;
-  }
-  #lab:not([data-mode="tabs"]) #workspace:not(.panelsHidden) #work {
-    grid-template-rows: minmax(0, 1fr) 1px clamp(
-        228px,
-        var(--bottom),
-        calc(100% - 167px)
-      );
-  }
   #lab:not([data-mode="tabs"]) #workspace #io .console [role="tabpanel"] {
     padding-block: 4px;
     line-height: 18px;
@@ -1098,9 +1086,6 @@
   }
   #lab:not([data-mode="tabs"]) #workspace #io section:last-child {
     overflow: auto;
-  }
-  #lab:not([data-mode="tabs"]) #workspace:not(.panelsHidden) #io {
-    grid-template-rows: minmax(70px, 1fr) 1px clamp(150px, 61%, 179px);
   }
   #lab:not([data-mode="tabs"]) #workspace #programArgs {
     height: 29px;
@@ -1152,10 +1137,32 @@
   body {
     overflow: auto;
   }
-  #lab {
-    min-height: 620px;
+  #lab[data-mode="tabs"] {
+    min-height: 420px;
   }
   #lab[data-mode="guided"] {
     min-height: 735px;
+  }
+}
+
+/* Match stackedIO in the editor. In landscape, arguments and the console
+   share a row even on a phone. The debugger owns its own grid while active. */
+@media (width < 560px), (max-width: 640px) and (height > 520px) {
+  #workspace #io {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  #workspace:not(.panelsHidden) #work:not(.inspecting) {
+    grid-template-rows: minmax(174px, 1fr) 1px clamp(134px, var(--bottom), 100% - 160px);
+  }
+  #workspace #io:not(:has(#argsPanel:not([hidden]))) {
+    grid-template-rows: minmax(66px, 1fr) minmax(78px, 50%);
+  }
+}
+@media (max-height: 520px) {
+  #lab[data-mode="split"] {
+    min-height: 320px;
+  }
+  #workspace:not(.panelsHidden) #work:not(.inspecting) {
+    grid-template-rows: minmax(146px, 1fr) 1px clamp(102px, var(--bottom), 45%);
   }
 }

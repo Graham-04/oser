@@ -9,23 +9,40 @@ export function preferences() {
       .split(/;\s*/)
       .find((s) => s.startsWith(prefix))
       ?.slice(prefix.length);
+  const version = 2;
+  const cookie = read();
   let saved;
   try {
-    saved = JSON.parse(decodeURIComponent(read() || "null"));
+    const data = JSON.parse(decodeURIComponent(cookie || "null"));
+    // OSER's previous preferences already stored explicit shortcut overrides.
+    // Let CORE validate those overrides against the new preset on startup.
+    if (data && (data.version === version || data.version === undefined))
+      saved = data;
   } catch {}
   const prefs = {
     language: ["zig", "c", "cpp", "rs"].includes(saved?.language)
       ? saved.language
-      : "zig",
+      : "c",
     mode: saved?.mode === "vim" ? "vim" : "standard",
     theme: saved?.theme === "light" ? "light" : "dark",
     inlays: saved?.inlays,
     shortcuts: saved?.shortcuts ?? {},
+    outputScroll: ["top", "return"].includes(saved?.outputScroll)
+      ? saved.outputScroll
+      : undefined,
     save() {
       try {
-        const { language, mode, theme, shortcuts, inlays } = this;
+        const { language, mode, theme, shortcuts, inlays, outputScroll } = this;
         const value = encodeURIComponent(
-          JSON.stringify({ language, mode, theme, shortcuts, inlays }),
+          JSON.stringify({
+            version,
+            language,
+            mode,
+            theme,
+            shortcuts,
+            inlays,
+            outputScroll,
+          }),
         );
         document.cookie =
           prefix +
@@ -40,16 +57,6 @@ export function preferences() {
       }
     },
   };
-  // Keep the original palette on upgrade. Only an explicit Vim choice in
-  // the new settings can switch the editor away from Standard.
-  if (!saved) {
-    try {
-      if (localStorage.getItem("playground.theme") === "light")
-        prefs.theme = "light";
-    } catch {}
-  } else {
-    // Renew the cookie on return visits.
-    prefs.save();
-  }
+  if (cookie !== undefined) prefs.save();
   return prefs;
 }

@@ -166,6 +166,17 @@ test("roadmap and :Man share a registered tab through page history and close", a
   key("o", true);
   assert.equal(active.path, "printf(3)");
   assert.equal(active, first);
+  const lookups = [];
+  session.lookupReference = (name) => lookups.push(name);
+  session.language = "cpp";
+  await command(null, { argString: "std::vector" });
+  session.language = "zig";
+  await command(null, { argString: "std.debug.print" });
+  assert.deepEqual(lookups, ["std::vector", "std.debug.print"]);
+  assert.equal(active, first);
+  await command(null, { argString: "2 read" });
+  assert.equal(active.path, "read(2)");
+  assert.equal(docTabs.size, 1);
   key("q");
   assert.equal(docTabs.size, 0);
   assert.equal(active, null);

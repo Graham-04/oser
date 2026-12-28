@@ -22,7 +22,7 @@ export function attachDivider({ small, store, refresh }) {
     pane: $("sidePane"),
     area: desk,
     root: desk,
-    // Keep the existing saved size across Notes, Memory and Snapshots.
+    // Keep the existing saved size across Notes and Snapshots.
     name: "notes",
     store,
     refresh,

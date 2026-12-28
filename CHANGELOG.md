@@ -1,5 +1,13 @@
 # Changes
 
+## Editor and debugger update
+
+- Set breakpoints, step through C, C++ and Zig, and inspect memory, variables and threads. The debugger replaces the C memory visualizer. Rust keeps Run, Check and diagnostics.
+- Preview renames, find references, apply quick fixes and expand parameter documentation. The command palette now includes examples.
+- Choose from eight Vim presets and configure relative line numbers. See the [shortcut changes](lab/README.md#vim-shortcuts), including the new binding for OSER search.
+- Adjust output scrolling, check for a trailing newline and use the updated settings and console controls on smaller screens.
+- Improved the [beginner prerequisites](curriculum/prerequisites.md) with clearer checkpoints in [PR #8](https://github.com/sampsn/oser/pull/8).
+
 ## Workshop launch
 
 - Open the roadmap alongside a browser editor for C, C++, Zig and Rust. Read the same exercises as standalone docs or download the Markdown.

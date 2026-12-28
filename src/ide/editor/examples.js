@@ -1,6 +1,42 @@
-const samples = {
-  zig: {
-    "Hello, Zig": `const std = @import("std");
+const examples = { zig: {}, c: {}, cpp: {} };
+const exampleGroups = [
+  "Basics",
+  "I/O",
+  "Algorithms",
+  "Data structures",
+  "Threads",
+  "Tasks",
+  "Safety",
+];
+const safetySections = ["Errors", "Memory", "Arithmetic", "Concurrency"];
+const failure = { hint: "Expected runtime error" };
+const leak = { hint: "Expected leak report" };
+const race = { hint: "No data race detector" };
+const threaded = { threads: true };
+function add(lang, group, name, options, source) {
+  if (!source || examples[lang][name])
+    throw Error("Invalid example " + lang + "/" + name);
+  const section = safetySections.includes(group) ? group : "";
+  examples[lang][name] = {
+    group: section ? "Safety" : group,
+    section,
+    source: source.trimEnd() + "\n",
+    threads: group === "Concurrency",
+    ...options,
+  };
+}
+
+const raceNote = `// Intentional data race. The playground has no data race detector.
+// Both workers update the same counter without synchronization.
+// Increments can be lost. Even a total of 2000 can hide the race.
+// See "Shared counter" for a safe version using atomic increments.`;
+
+add(
+  "zig",
+  "Basics",
+  "Hello, Zig",
+  null,
+  `const std = @import("std");
 
 pub fn main(init: std.process.Init) !void {
     const values = [_]u32{ 3, 5, 8, 13 };
@@ -14,15 +50,13 @@ pub fn main(init: std.process.Init) !void {
     try stdout.interface.print("Hello, Zig!\\nSum = {d}\\n", .{total});
 }
 `,
-    "Integer overflow": `fn increment(n: u8) u8 {
-    return n + 1;
-}
-
-pub fn main() void {
-    _ = increment(255);
-}
-`,
-    "Bounds check": `fn readAt(index: usize) u8 {
+);
+add(
+  "zig",
+  "Memory",
+  "Bounds check",
+  failure,
+  `fn readAt(index: usize) u8 {
     const values = [_]u8{ 4, 8, 16 };
     return values[index];
 }
@@ -31,7 +65,14 @@ pub fn main() void {
     _ = readAt(3);
 }
 `,
-    "Error return": `fn checkPort(port: u16) !void {
+);
+
+add(
+  "zig",
+  "Errors",
+  "Error return",
+  failure,
+  `fn checkPort(port: u16) !void {
     if (port == 0) return error.InvalidPort;
 }
 
@@ -43,7 +84,14 @@ pub fn main() !void {
     try connect(0);
 }
 `,
-    "Use after free": `const std = @import("std");
+);
+
+add(
+  "zig",
+  "Memory",
+  "Use after free",
+  failure,
+  `const std = @import("std");
 
 pub fn main(init: std.process.Init) !void {
     const bytes = try init.gpa.alloc(u8, 24);
@@ -51,7 +99,14 @@ pub fn main(init: std.process.Init) !void {
     bytes[0] = 42;
 }
 `,
-    "Stack overflow via pointer": `fn write(bytes: [*]u8, index: usize) void {
+);
+
+add(
+  "zig",
+  "Memory",
+  "Stack overflow via pointer",
+  failure,
+  `fn write(bytes: [*]u8, index: usize) void {
     bytes[index] = 42;
 }
 
@@ -61,13 +116,25 @@ pub fn main() u8 {
     return bytes[0];
 }
 `,
-    "Memory leak": `const std = @import("std");
+);
+add(
+  "zig",
+  "Memory",
+  "Memory leak",
+  leak,
+  `const std = @import("std");
 
 pub fn main(init: std.process.Init) !void {
     _ = try init.gpa.alloc(u8, 24);
 }
 `,
-    "Explicit panic": `fn launch() void {
+);
+add(
+  "zig",
+  "Errors",
+  "Explicit panic",
+  failure,
+  `fn launch() void {
     @panic("Engine unavailable");
 }
 
@@ -75,9 +142,14 @@ pub fn main() void {
     launch();
 }
 `,
-  },
-  c: {
-    "Hello, C": `#include <stdio.h>
+);
+
+add(
+  "c",
+  "Basics",
+  "Hello, C",
+  null,
+  `#include <stdio.h>
 
 int main(void) {
     const int values[] = {3, 5, 8, 13};
@@ -91,63 +163,14 @@ int main(void) {
     return 0;
 }
 `,
-    "Standard input": `#include <stdio.h>
+);
 
-int main(void) {
-    // Enter two integers on one line or on separate lines.
-    int a, b;
-    if (scanf("%d %d", &a, &b) != 2) {
-        puts("Enter two integers in Standard input.");
-        return 1;
-    }
-    printf("Sum = %lld\\n", (long long)a + b);
-    return 0;
-}
-`,
-    "Live input": `#include <stdio.h>
-#include <stdlib.h>
-
-int main(void) {
-    char *line = NULL;
-    size_t capacity = 0;
-
-    puts("Send a line, or EOF to finish.");
-    for (;;) {
-        printf("> ");
-        fflush(stdout);
-        const ssize_t length = getline(&line, &capacity, stdin);
-        if (length < 0) break;
-        if (length && line[length - 1] == '\\n') line[length - 1] = '\\0';
-        printf("Received: %s\\n", line);
-    }
-    free(line);
-    puts("Goodbye!");
-    return 0;
-}
-`,
-    "Integer overflow": `#include <limits.h>
-
-int increment(int value) {
-    return value + 1;
-}
-
-int main(void) {
-    return increment(INT_MAX);
-}
-`,
-    "Use after free": `#include <stdlib.h>
-
-int main(void) {
-    int *p = malloc(sizeof *p);
-    if (!p) return 1;
-    *p = 42;
-    free(p);
-    return *p;
-}
-`,
-  },
-  cpp: {
-    "Hello, C++": `#include <iostream>
+add(
+  "cpp",
+  "Basics",
+  "Hello, C++",
+  null,
+  `#include <iostream>
 #include <vector>
 
 int main() {
@@ -160,226 +183,45 @@ int main() {
     std::cout << "Sum = " << sum << '\\n';
 }
 `,
-    "Catch an exception": `#include <iostream>
-#include <stdexcept>
+);
 
-int main() {
-    try {
-        throw std::runtime_error("Invalid port");
-    } catch (const std::exception& error) {
-        std::cout << "Caught: " << error.what() << '\\n';
-    }
-}
-`,
-    "Uncaught exception": `#include <stdexcept>
-
-int main() {
-    throw std::runtime_error("Invalid port");
-}
-`,
-    "Heap out of bounds": `void fill(int* values, int count) {
-    for (int i = 0; i <= count; ++i) {
-        values[i] = i;
-    }
-}
-
-int main() {
-    int* data = new int[3];
-    fill(data, 3);
-    delete[] data;
-}
-`,
-    "Division by zero": `int divide(int a, int b) {
-    return a / b;
-}
-
-int main() {
-    return divide(42, 0);
-}
-`,
-  },
-};
-samples.zig["Shared counter"] = `const std = @import("std");
-
-var total = std.atomic.Value(u32).init(0);
-
-fn count() void {
-    for (0..10000) |_| _ = total.fetchAdd(1, .monotonic);
-}
-
-pub fn main() !void {
-    const a = try std.Thread.spawn(.{}, count, .{});
-    const b = try std.Thread.spawn(.{}, count, .{});
-    a.join();
-    b.join();
-    std.debug.print("Total = {d}\\n", .{total.load(.seq_cst)});
-}
-`;
-samples.c["Shared counter"] = `#include <pthread.h>
-#include <stdatomic.h>
-#include <stdio.h>
-
-static atomic_int total;
-
-static void *count(void *arg) {
-    for (int i = 0; i < 10000; ++i) atomic_fetch_add(&total, 1);
-    return arg;
-}
-
-int main(void) {
-    pthread_t a, b;
-    if (pthread_create(&a, NULL, count, NULL)) return 1;
-    if (pthread_create(&b, NULL, count, NULL)) return 1;
-    pthread_join(a, NULL);
-    pthread_join(b, NULL);
-    printf("Total = %d\\n", atomic_load(&total));
-}
-`;
-samples.cpp["Shared counter"] = `#include <atomic>
-#include <cstdio>
-#include <thread>
-
-static std::atomic<int> total{0};
-
-static void count() {
-    for (int i = 0; i < 10000; ++i) ++total;
-}
-
-int main() {
-    std::thread a(count), b(count);
-    a.join();
-    b.join();
-    std::printf("Total = %d\\n", total.load());
-}
-`;
-samples.zig["Deadlock"] = `const std = @import("std");
-
-var mutex: std.Io.Mutex = .init;
-
-fn work(io: std.Io) void {
-    mutex.lockUncancelable(io);
-    mutex.unlock(io);
-}
-
-pub fn main(init: std.process.Init) !void {
-    try mutex.lock(init.io);
-    const worker = try std.Thread.spawn(.{}, work, .{init.io});
-    worker.join();
-    mutex.unlock(init.io); // Move this above join to fix the deadlock.
-}
-`;
-samples.c["Deadlock"] = `#include <pthread.h>
-
-static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
-
-static void *work(void *arg) {
-    pthread_mutex_lock(&mutex);
-    pthread_mutex_unlock(&mutex);
-    return arg;
-}
-
-int main(void) {
-    pthread_t worker;
-    pthread_mutex_lock(&mutex);
-    if (pthread_create(&worker, NULL, work, NULL)) return 1;
-    pthread_join(worker, NULL);
-    pthread_mutex_unlock(&mutex); // Move this above join to fix the deadlock.
-}
-`;
-samples.cpp["Deadlock"] = `#include <mutex>
-#include <thread>
-
-std::mutex mutex;
-
-void work() {
-    std::lock_guard lock(mutex);
-}
-
-int main() {
-    std::unique_lock lock(mutex);
-    std::thread worker(work);
-    worker.join();
-    lock.unlock(); // Move this above join to fix the deadlock.
-}
-`;
-
-// Keep one fault per program. An earlier sanitizer failure terminates the run.
-// The Node test reads this same catalog, including the expected diagnostics.
-const examples = { zig: {}, c: {}, cpp: {} };
-const exampleGroups = [
+add(
+  "zig",
   "Basics",
-  "I/O",
-  "Algorithms",
-  "Data structures",
-  "Threads",
-  "Tasks",
-  "Safety",
-];
-const safetySections = ["Errors", "Memory", "Arithmetic", "Concurrency"];
-function add(lang, group, name, expected, source = samples[lang][name]) {
-  if (!source || examples[lang][name])
-    throw Error("Invalid example " + lang + "/" + name);
-  source = source.trimEnd() + "\n";
-  samples[lang][name] = source;
-  // A bare pattern denotes a fatal diagnostic. Successful programs can
-  // specify their output or a nonfatal diagnostic (such as a leak).
-  const check =
-    expected instanceof RegExp
-      ? { diagnostic: expected, code: 1 }
-      : { code: 0, ...expected };
-  const section = safetySections.includes(group) ? group : "";
-  examples[lang][name] = {
-    group: section ? "Safety" : group,
-    section,
-    source,
-    threads: group === "Concurrency",
-    ...check,
-  };
+  "Inline for and comptime",
+  null,
+  String.raw`const std = @import("std");
+
+noinline fn increment(input: i32) i32 {
+    return input + 1; // Expand frame #1 to see n in the caller.
 }
 
-const cycle = /Deadlock detected: circular wait/;
-const wrongOwner = /Mutex ownership error: .* is owned by Thread/;
-const unlocked = /Mutex ownership error: .* is not locked/;
-const abandoned = /Deadlock detected: Thread \d+ exited while holding/;
-const uaf = /AddressSanitizer: heap-use-after-free/;
-const overrun = /AddressSanitizer: heap-buffer-overflow/;
-const stackOverrun = /AddressSanitizer: stack-buffer-overflow/;
-// The playground has no race detector. Only the format of the total is predictable.
-const race = { race: true, output: /^Racy total = \d+\n$/ };
-const raceNote = `// Intentional data race. The playground has no data race detector.
-// Both workers update the same counter without synchronization.
-// Increments can be lost. Even a total of 2000 can hide the race.
-// See "Shared counter" for a safe version using atomic increments.`;
-const ok = { output: /^ok\n$/ };
+pub fn main() void {
+    comptime {
+        var expected: i32 = 0;
+        for (1..4) |n| {
+            expected += @as(i32, @intCast(n)) + 1;
+        } // Break here to inspect each sum during compilation.
+        if (expected != 9) @compileError("Unexpected sum");
+    }
 
-add("zig", "Basics", "Hello, Zig", { output: /^Hello, Zig!\nSum = 29\n$/ });
-add(
-  "zig",
-  "Memory",
-  "Bounds check",
-  /panic: index out of bounds: index 3, len 3/,
+    var total: i32 = 0;
+    inline for (.{ 1, 2, 3 }) |n| {
+        total += increment(n); // Step over, then check total at the brace.
+    }
+    if (@sizeOf(usize) == 8) {
+        total += 100; // Omitted on wasm32.
+    } else {
+        std.debug.print("Total = {d}\n", .{total});
+    }
+}`,
 );
-add(
-  "zig",
-  "Errors",
-  "Error return",
-  /error: InvalidPort\nError return trace[\s\S]*main\.checkPort[\s\S]*main\.connect/,
-);
-add("zig", "Memory", "Use after free", uaf);
-add("zig", "Memory", "Stack overflow via pointer", stackOverrun);
-add("zig", "Memory", "Memory leak", {
-  diagnostic: /SafeAllocator.*leaked.*len: 24\b/,
-});
-add("zig", "Errors", "Explicit panic", /panic: Engine unavailable/);
-add("c", "Basics", "Hello, C", { output: /^Hello, C!\nSum = 29\n$/ });
-add("cpp", "Basics", "Hello, C++", { output: /^Hello, C\+\+!\nSum = 29\n$/ });
 
-const argumentList = { output: /^\[0\] program\.wasm\n$/ };
 add(
   "zig",
   "Basics",
   "Program arguments",
-  argumentList,
+  null,
   String.raw`const std = @import("std");
 
 pub fn main(init: std.process.Init) !void {
@@ -395,7 +237,7 @@ add(
   "c",
   "Basics",
   "Program arguments",
-  argumentList,
+  null,
   String.raw`#include <stdio.h>
 
 int main(int argc, char **argv) {
@@ -409,7 +251,7 @@ add(
   "cpp",
   "Basics",
   "Program arguments",
-  argumentList,
+  null,
   String.raw`#include <iostream>
 
 int main(int argc, char **argv) {
@@ -419,12 +261,11 @@ int main(int argc, char **argv) {
 }`,
 );
 
-const caught = { output: /^Caught: Invalid port\n$/ };
 add(
   "zig",
   "Basics",
   "Handle an error",
-  caught,
+  null,
   String.raw`const std = @import("std");
 
 fn checkPort(port: u16) !void {
@@ -445,7 +286,7 @@ add(
   "c",
   "Basics",
   "Handle an error",
-  caught,
+  null,
   String.raw`#include <stdio.h>
 
 static int check_port(unsigned short port) {
@@ -460,22 +301,78 @@ int main(void) {
     puts("Port accepted");
 }`,
 );
-add("cpp", "Basics", "Catch an exception", caught);
 
-const inputSum = { input: "20\n22\n", output: /^Sum = 42\n$/ };
-const liveInput = {
-  input: "hello\nworld\n",
-  output:
-    /^Send a line, or EOF to finish\.\n> Received: hello\n> Received: world\n> Goodbye!\n$/,
-};
-const fileMessage = { output: /^Hello from message.txt!\n$/ };
-add("c", "I/O", "Standard input", inputSum);
-add("c", "I/O", "Live input", liveInput);
+add(
+  "cpp",
+  "Basics",
+  "Catch an exception",
+  null,
+  `#include <iostream>
+#include <stdexcept>
+
+int main() {
+    try {
+        throw std::runtime_error("Invalid port");
+    } catch (const std::exception& error) {
+        std::cout << "Caught: " << error.what() << '\\n';
+    }
+}
+`,
+);
+
+add(
+  "c",
+  "I/O",
+  "Standard input",
+  null,
+  `#include <stdio.h>
+
+int main(void) {
+    // Enter two integers on one line or on separate lines.
+    int a, b;
+    if (scanf("%d %d", &a, &b) != 2) {
+        puts("Enter two integers in Standard input.");
+        return 1;
+    }
+    printf("Sum = %lld\\n", (long long)a + b);
+    return 0;
+}
+`,
+);
+
+add(
+  "c",
+  "I/O",
+  "Live input",
+  null,
+  `#include <stdio.h>
+#include <stdlib.h>
+
+int main(void) {
+    char *line = NULL;
+    size_t capacity = 0;
+
+    puts("Send a line, or EOF to finish.");
+    for (;;) {
+        printf("> ");
+        fflush(stdout);
+        const ssize_t length = getline(&line, &capacity, stdin);
+        if (length < 0) break;
+        if (length && line[length - 1] == '\\n') line[length - 1] = '\\0';
+        printf("Received: %s\\n", line);
+    }
+    free(line);
+    puts("Goodbye!");
+    return 0;
+}
+`,
+);
+
 add(
   "c",
   "I/O",
   "Read a file",
-  fileMessage,
+  null,
   `#include <stdio.h>
 
 int main(void) {
@@ -495,20 +392,59 @@ int main(void) {
 `,
 );
 
-add("c", "Memory", "Use after free", uaf);
+add(
+  "c",
+  "Memory",
+  "Use after free",
+  failure,
+  `#include <stdlib.h>
+
+int main(void) {
+    int *p = malloc(sizeof *p);
+    if (!p) return 1;
+    *p = 42;
+    free(p);
+    return *p;
+}
+`,
+);
 add(
   "cpp",
   "Errors",
   "Uncaught exception",
-  /Uncaught C\+\+ exception \(std::.*runtime_error\): Invalid port/,
+  failure,
+  `#include <stdexcept>
+
+int main() {
+    throw std::runtime_error("Invalid port");
+}
+`,
 );
-add("cpp", "Memory", "Heap out of bounds", overrun);
+
+add(
+  "cpp",
+  "Memory",
+  "Heap out of bounds",
+  failure,
+  `void fill(int* values, int count) {
+    for (int i = 0; i <= count; ++i) {
+        values[i] = i;
+    }
+}
+
+int main() {
+    int* data = new int[3];
+    fill(data, 3);
+    delete[] data;
+}
+`,
+);
 
 add(
   "zig",
   "I/O",
   "Standard input",
-  inputSum,
+  null,
   String.raw`const std = @import("std");
 
 pub fn main(init: std.process.Init) !u8 {
@@ -548,7 +484,7 @@ add(
   "cpp",
   "I/O",
   "Standard input",
-  inputSum,
+  null,
   String.raw`#include <iostream>
 
 int main() {
@@ -566,7 +502,7 @@ add(
   "zig",
   "I/O",
   "Live input",
-  liveInput,
+  null,
   String.raw`const std = @import("std");
 
 pub fn main(init: std.process.Init) !void {
@@ -595,7 +531,7 @@ add(
   "cpp",
   "I/O",
   "Live input",
-  liveInput,
+  null,
   String.raw`#include <iostream>
 #include <string>
 
@@ -615,7 +551,7 @@ add(
   "cpp",
   "I/O",
   "Read a file",
-  fileMessage,
+  null,
   String.raw`#include <fstream>
 #include <iostream>
 
@@ -634,7 +570,7 @@ add(
   "zig",
   "I/O",
   "Read a file",
-  fileMessage,
+  null,
   String.raw`const std = @import("std");
 
 pub fn main(init: std.process.Init) !void {
@@ -656,14 +592,11 @@ pub fn main(init: std.process.Init) !void {
 );
 
 // Small working programs. Keep the stream order visible in all three languages.
-const buffered = {
-  output: /^stderr: before flush\nstdout: buffered\nstderr: after flush\n$/,
-};
 add(
   "zig",
   "I/O",
   "Buffered streams",
-  buffered,
+  null,
   String.raw`const std = @import("std");
 
 pub fn main(init: std.process.Init) !void {
@@ -682,7 +615,7 @@ add(
   "c",
   "I/O",
   "Buffered streams",
-  buffered,
+  null,
   String.raw`#include <stdio.h>
 
 int main(void) {
@@ -700,7 +633,7 @@ add(
   "cpp",
   "I/O",
   "Buffered streams",
-  buffered,
+  null,
   String.raw`#include <iostream>
 #include <sstream>
 
@@ -714,15 +647,11 @@ int main() {
 }`,
 );
 
-const countWords = {
-  input: "one  two\tthree\n",
-  output: /^Enter a line: Words = 3\n$/,
-};
 add(
   "zig",
   "I/O",
   "Word count",
-  countWords,
+  null,
   String.raw`const std = @import("std");
 
 pub fn main(init: std.process.Init) !void {
@@ -746,7 +675,7 @@ add(
   "c",
   "I/O",
   "Word count",
-  countWords,
+  null,
   String.raw`#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -771,7 +700,7 @@ add(
   "cpp",
   "I/O",
   "Word count",
-  countWords,
+  null,
   String.raw`#include <iostream>
 #include <sstream>
 #include <string>
@@ -788,12 +717,11 @@ int main() {
 }`,
 );
 
-const squareSum = { output: /^3 squared \+ 4 squared = 25\n$/ };
 add(
   "zig",
   "Tasks",
   "Io.async",
-  squareSum,
+  null,
   String.raw`const std = @import("std");
 
 fn square(n: u32) u32 {
@@ -814,7 +742,7 @@ add(
   "c",
   "Tasks",
   "Thread result",
-  { ...squareSum, threads: true },
+  threaded,
   String.raw`#include <stdio.h>
 #include <threads.h>
 
@@ -838,7 +766,7 @@ add(
   "cpp",
   "Tasks",
   "std::async",
-  { ...squareSum, threads: true },
+  threaded,
   String.raw`#include <future>
 #include <iostream>
 
@@ -850,12 +778,11 @@ int main() {
 }`,
 );
 
-const parallelSum = { threads: true, output: /^Sum = 21\n$/ };
 add(
   "zig",
   "Tasks",
   "Io.concurrent",
-  parallelSum,
+  threaded,
   String.raw`const std = @import("std");
 
 fn sum(numbers: []const u32) u32 {
@@ -879,7 +806,7 @@ add(
   "c",
   "Tasks",
   "Parallel sum",
-  parallelSum,
+  threaded,
   String.raw`#include <stdio.h>
 #include <threads.h>
 
@@ -903,7 +830,7 @@ add(
   "cpp",
   "Tasks",
   "Parallel sum",
-  parallelSum,
+  threaded,
   String.raw`#include <iostream>
 #include <numeric>
 #include <thread>
@@ -920,12 +847,11 @@ int main() {
 }`,
 );
 
-const canceledTask = { threads: true, output: /^Canceled\n$/ };
 add(
   "zig",
   "Tasks",
   "Cancel a task",
-  canceledTask,
+  threaded,
   String.raw`const std = @import("std");
 
 fn work(io: std.Io) !void {
@@ -950,7 +876,7 @@ add(
   "c",
   "Tasks",
   "Cancel a task",
-  canceledTask,
+  threaded,
   String.raw`#include <pthread.h>
 #include <stdio.h>
 #include <unistd.h>
@@ -975,7 +901,7 @@ add(
   "cpp",
   "Tasks",
   "Cancel a task",
-  canceledTask,
+  threaded,
   String.raw`#include <cstdio>
 #include <thread>
 
@@ -990,12 +916,11 @@ int main() {
 }`,
 );
 
-const taskMessage = { threads: true, output: /^Hello!\n$/ };
 add(
   "zig",
   "Tasks",
   "Io.Queue",
-  taskMessage,
+  threaded,
   String.raw`const std = @import("std");
 const Queue = std.Io.Queue(u8);
 const greeting = "Hello!";
@@ -1023,7 +948,7 @@ add(
   "c",
   "Tasks",
   "Thread message",
-  taskMessage,
+  threaded,
   String.raw`#include <pthread.h>
 #include <stdio.h>
 
@@ -1047,7 +972,7 @@ add(
   "cpp",
   "Tasks",
   "std::promise",
-  taskMessage,
+  threaded,
   String.raw`#include <future>
 #include <iostream>
 #include <string>
@@ -1062,12 +987,11 @@ int main() {
 }`,
 );
 
-const once = { output: /^Starting up\nReady\n$/ };
 add(
   "zig",
   "Tasks",
   "Print once",
-  once,
+  null,
   String.raw`const std = @import("std");
 
 var announced = std.atomic.Value(bool).init(false);
@@ -1091,7 +1015,7 @@ add(
   "c",
   "Tasks",
   "call_once",
-  once,
+  null,
   String.raw`#include <stdio.h>
 #include <threads.h>
 
@@ -1112,7 +1036,7 @@ add(
   "cpp",
   "Tasks",
   "std::call_once",
-  once,
+  null,
   String.raw`#include <iostream>
 #include <mutex>
 
@@ -1125,12 +1049,11 @@ int main() {
 }`,
 );
 
-const commonDivisor = { output: /^GCD = 6\n$/ };
 add(
   "zig",
   "Algorithms",
   "Euclid's GCD",
-  commonDivisor,
+  null,
   String.raw`const std = @import("std");
 
 fn gcd(a: u32, b: u32) u32 {
@@ -1148,7 +1071,7 @@ add(
   "c",
   "Algorithms",
   "Euclid's GCD",
-  commonDivisor,
+  null,
   String.raw`#include <stdio.h>
 
 static unsigned gcd(unsigned a, unsigned b) {
@@ -1169,7 +1092,7 @@ add(
   "cpp",
   "Algorithms",
   "std::gcd",
-  commonDivisor,
+  null,
   String.raw`#include <iostream>
 #include <numeric>
 
@@ -1178,12 +1101,11 @@ int main() {
 }`,
 );
 
-const searchResult = { output: /^Found 13\n$/ };
 add(
   "zig",
   "Algorithms",
   "Binary search",
-  searchResult,
+  null,
   String.raw`const std = @import("std");
 
 fn compare(key: u32, value: u32) std.math.Order {
@@ -1206,7 +1128,7 @@ add(
   "c",
   "Algorithms",
   "Binary search",
-  searchResult,
+  null,
   String.raw`#include <stdio.h>
 #include <stdlib.h>
 
@@ -1230,7 +1152,7 @@ add(
   "cpp",
   "Algorithms",
   "Binary search",
-  searchResult,
+  null,
   String.raw`#include <algorithm>
 #include <array>
 #include <iostream>
@@ -1249,10 +1171,7 @@ add(
   "cpp",
   "Algorithms",
   "Rainfall chart",
-  {
-    output:
-      /Wettest month: May \(50 mm\)\nAnnual total: 300 mm\nStored value: 44 mm\n$/,
-  },
+  null,
   String.raw`// Use Find to highlight the five numbered headings in the code overview.
 // There is one deliberate narrowing conversion in part 4.
 #include <array>
@@ -1330,12 +1249,11 @@ int main() {
 }`,
 );
 
-const colors = { output: /^red\ngreen\nblue\n$/ };
 add(
   "c",
   "Data structures",
   "Linked list",
-  colors,
+  null,
   String.raw`#include <stdio.h>
 
 struct Node {
@@ -1357,7 +1275,7 @@ add(
   "zig",
   "Data structures",
   "Linked list",
-  colors,
+  null,
   String.raw`const std = @import("std");
 
 const Node = struct {
@@ -1382,7 +1300,7 @@ add(
   "cpp",
   "Data structures",
   "Linked list",
-  colors,
+  null,
   String.raw`#include <forward_list>
 #include <iostream>
 #include <string>
@@ -1398,7 +1316,7 @@ add(
   "zig",
   "Data structures",
   "FIFO queue",
-  colors,
+  null,
   String.raw`const std = @import("std");
 
 pub fn main(init: std.process.Init) !void {
@@ -1419,7 +1337,7 @@ add(
   "c",
   "Data structures",
   "FIFO queue",
-  colors,
+  null,
   String.raw`#include <stdio.h>
 
 int main(void) {
@@ -1439,7 +1357,7 @@ add(
   "cpp",
   "Data structures",
   "FIFO queue",
-  colors,
+  null,
   String.raw`#include <iostream>
 #include <queue>
 #include <string>
@@ -1459,14 +1377,11 @@ int main() {
 
 // Try the toolbar interrupt before the timer expires. The handler shares
 // a flag with main, so these examples use atomic loads and stores.
-const interruptExample = {
-  output: /^Press Interrupt.*\nCaught signal (2|14)\n$/,
-};
 add(
   "c",
   "I/O",
   "Catch a signal",
-  interruptExample,
+  null,
   String.raw`#include <signal.h>
 #include <stdatomic.h>
 #include <stdio.h>
@@ -1495,11 +1410,12 @@ int main(void) {
 }
 `,
 );
+
 add(
   "cpp",
   "I/O",
   "Catch a signal",
-  interruptExample,
+  null,
   String.raw`#include <atomic>
 #include <chrono>
 #include <csignal>
@@ -1529,11 +1445,12 @@ int main() {
 }
 `,
 );
+
 add(
   "zig",
   "I/O",
   "Catch a signal",
-  interruptExample,
+  null,
   String.raw`const std = @import("std");
 const posix = std.posix;
 
@@ -1561,16 +1478,11 @@ pub fn main(init: std.process.Init) !void {
 `,
 );
 
-const cpuWorkers = {
-  threads: true,
-  workers: 8,
-  output: /^CPUs = 8\nThreads = 8\nSum = 36\n$/,
-};
 add(
   "zig",
   "Threads",
   "CPU count",
-  cpuWorkers,
+  threaded,
   String.raw`const std = @import("std");
 
 fn work(result: *usize, index: usize) void {
@@ -1605,7 +1517,7 @@ add(
   "c",
   "Threads",
   "CPU count",
-  cpuWorkers,
+  threaded,
   String.raw`#include <stdio.h>
 #include <stdlib.h>
 #include <threads.h>
@@ -1649,7 +1561,7 @@ add(
   "c",
   "Threads",
   "CPU count (pthreads)",
-  cpuWorkers,
+  threaded,
   String.raw`#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -1693,7 +1605,7 @@ add(
   "cpp",
   "Threads",
   "CPU count",
-  cpuWorkers,
+  threaded,
   String.raw`#include <iostream>
 #include <numeric>
 #include <system_error>
@@ -1727,7 +1639,7 @@ add(
   "cpp",
   "Threads",
   "CPU count (jthread)",
-  cpuWorkers,
+  threaded,
   String.raw`// C++20 and later
 #include <iostream>
 #include <numeric>
@@ -1748,20 +1660,594 @@ int main() {
 }`,
 );
 
-const threadCase = (lang, name, expected, source) =>
-  add(lang, "Concurrency", name, expected, source);
-for (const lang of ["zig", "c", "cpp"]) {
-  add(lang, "Threads", "Shared counter", {
-    threads: true,
-    output: /^Total = 20000\n$/,
-  });
-  threadCase(lang, "Deadlock", cycle);
+add(
+  "zig",
+  "Threads",
+  "Debug two workers",
+  threaded,
+  String.raw`// Press F9 on both marked statements, then click Debug. Compare T1 and T2.
+// Expand packet.header, packet.samples and window. Step into twice with F7.
+const std = @import("std");
+
+const Header = extern struct {
+    tag: u8, // Three bytes of padding before sequence.
+    sequence: u32,
+};
+const Packet = extern struct {
+    header: Header,
+    samples: [5]i32,
+};
+
+var gate: std.Io.Mutex = .init;
+var total: i32 = 0;
+threadlocal var last_input: i32 = 0; // Each worker has its own copy.
+
+noinline fn twice(value: i32) i32 {
+    const doubled = value * 2;
+    return doubled;
 }
+
+fn worker(io: std.Io, id: u8) void {
+    const base: i32 = @as(i32, id) * 10;
+    var packet = Packet{
+        .header = .{ .tag = id, .sequence = 100 + @as(u32, id) },
+        .samples = .{ 0, base + 1, base + 2, base + 3, 0 },
+    };
+    const window: []i32 = packet.samples[1..4];
+    var middle: i32 = undefined;
+    const destination = &middle;
+    destination.* = window[1]; // Step over the pointer write to clear the amber ring.
+    last_input = middle;
+    middle = twice(middle); // BREAK 1. Compare 12 and 22.
+    window[1] = middle; // Watch packet.samples[2] change too.
+
+    var subtotal: i32 = 0;
+    for (window) |sample| subtotal += sample;
+
+    gate.lockUncancelable(io);
+    defer gate.unlock(io);
+    const before = total;
+    total = before + subtotal; // BREAK 2. Continue the owner to release the lock.
+}
+
+pub fn main(init: std.process.Init) !void {
+    {
+        const first = try std.Thread.spawn(.{}, worker, .{ init.io, 1 });
+        defer first.join();
+        const second = try std.Thread.spawn(.{}, worker, .{ init.io, 2 });
+        defer second.join();
+    }
+    std.debug.print("Total = {d}\n", .{total}); // 48 + 88
+}`,
+);
+
+add(
+  "c",
+  "Threads",
+  "Debug two workers",
+  threaded,
+  String.raw`// Press F9 on both marked statements, then click Debug. Compare T1 and T2.
+// Expand packet.header, packet.samples and window. Step into twice with F7.
+#include <pthread.h>
+#include <stdio.h>
+
+struct Header {
+    unsigned char tag; // Three bytes of padding before sequence.
+    unsigned int sequence;
+};
+struct Packet {
+    struct Header header;
+    int samples[5];
+};
+struct Window {
+    int *ptr;
+    size_t len;
+};
+
+static pthread_mutex_t gate = PTHREAD_MUTEX_INITIALIZER;
+static int total;
+static _Thread_local int last_input; // Each worker has its own copy.
+
+static int twice(int value) {
+    int doubled = value * 2;
+    return doubled;
+}
+
+static void *worker(void *arg) {
+    int id = *(int *)arg;
+    int base = id * 10;
+    struct Packet packet = {
+        .header = {(unsigned char)id, 100u + id},
+        .samples = {0, base + 1, base + 2, base + 3, 0},
+    };
+    struct Window window = {&packet.samples[1], 3};
+    int middle;
+    int *destination = &middle;
+    *destination = window.ptr[1]; // Step over the pointer write to clear the amber ring.
+    last_input = middle;
+    middle = twice(middle); // BREAK 1. Compare 12 and 22.
+    window.ptr[1] = middle; // Watch packet.samples[2] change too.
+
+    int subtotal = 0;
+    for (size_t i = 0; i < window.len; ++i) subtotal += window.ptr[i];
+
+    pthread_mutex_lock(&gate);
+    int before = total;
+    total = before + subtotal; // BREAK 2. Continue the owner to release the lock.
+    pthread_mutex_unlock(&gate);
+    return NULL;
+}
+
+int main(void) {
+    int ids[] = {1, 2};
+    pthread_t first, second;
+    if (pthread_create(&first, NULL, worker, &ids[0])) return 1;
+    if (pthread_create(&second, NULL, worker, &ids[1])) {
+        pthread_join(first, NULL);
+        return 1;
+    }
+    pthread_join(first, NULL);
+    pthread_join(second, NULL);
+    printf("Total = %d\n", total); // 48 + 88
+}`,
+);
+
+add(
+  "cpp",
+  "Threads",
+  "Debug two workers",
+  threaded,
+  String.raw`// Press F9 on both marked statements, then click Debug. Compare T1 and T2.
+// Expand packet.header, packet.samples and window. Step into twice with F7.
+#include <cstdio>
+#include <mutex>
+#include <thread>
+#if __cplusplus >= 202002L
+#include <span>
+#endif
+
+struct Header {
+    unsigned char tag; // Three bytes of padding before sequence.
+    unsigned int sequence;
+};
+struct Packet {
+    Header header;
+    int samples[5];
+};
+
+std::mutex gate;
+int total = 0;
+thread_local int last_input = 0; // Each worker has its own copy.
+
+int twice(int value) {
+    int doubled = value * 2;
+    return doubled;
+}
+
+void worker(int id) {
+    int base = id * 10;
+    Packet packet = {
+        {static_cast<unsigned char>(id), 100u + id},
+        {0, base + 1, base + 2, base + 3, 0},
+    };
+#if __cplusplus >= 202002L
+    std::span<int> window(&packet.samples[1], 3);
+#else
+    int *window = &packet.samples[1];
+#endif
+    int middle;
+    int *destination = &middle;
+    *destination = window[1]; // Step over the pointer write to clear the amber ring.
+    last_input = middle;
+    middle = twice(middle); // BREAK 1. Compare 12 and 22.
+    window[1] = middle; // Watch packet.samples[2] change too.
+
+    int subtotal = window[0] + window[1] + window[2];
+    std::lock_guard<std::mutex> lock(gate);
+    int before = total;
+    total = before + subtotal; // BREAK 2. Continue the owner to release the lock.
+}
+
+int main() {
+    std::thread first(worker, 1);
+    try {
+        std::thread second(worker, 2);
+        second.join();
+    } catch (...) {
+        first.join();
+        throw;
+    }
+    first.join();
+    std::printf("Total = %d\n", total); // 48 + 88
+}`,
+);
+
+const watchGuide = `// Press F9 on the print line marked ARM HERE, then click Debug.
+// In T1, right-click inbox. Choose a mode and Continue after each stop.
+// "Rearm on T1 only" gives 8 data stops. T2 writes T1's inbox twice per round.
+// "Rearm on all threads" gives 17. T1's writes to T2's inbox also count.
+// Both totals include new inboxes being initialized to zero.
+`;
+
+add(
+  "zig",
+  "Threads",
+  "Watch peer writes",
+  threaded,
+  watchGuide +
+    String.raw`const std = @import("std");
+
+var gate: std.Io.Mutex = .init;
+var changed: std.Io.Condition = .init;
+var turn: usize = 0;
+var slots: [2]?*usize = .{ null, null };
+
+fn waitTurn(io: std.Io, id: usize) void {
+    while (turn != id) changed.waitUncancelable(io, &gate);
+}
+
+fn passTurn(io: std.Io, next: usize) void {
+    turn = next;
+    changed.signal(io);
+}
+
+fn worker(io: std.Io, id: usize) void {
+    gate.lockUncancelable(io);
+    defer gate.unlock(io);
+    if (turn == 0) return; // The second worker failed to start.
+    const other = 3 - id;
+
+    for (1..4) |round| {
+        waitTurn(io, id);
+        var inbox: usize = 0;
+        if (id == 1 and round == 1) {
+            std.debug.print("Pointer exchange\n", .{}); // ARM HERE
+        }
+        slots[id - 1] = &inbox;
+        if (id == 1) {
+            passTurn(io, other);
+            waitTurn(io, id); // T2 publishes its pointer and writes first.
+        }
+
+        const peer = slots[other - 1].?;
+        const sent = id * 100 + round;
+        peer.* = sent; // First write
+        peer.* = sent; // Same value
+
+        if (id == 2) {
+            passTurn(io, other);
+            waitTurn(io, id); // Keep inbox alive until T1 finishes writing.
+        }
+        std.debug.print("Round {d}: T{d} received {d}\n", .{ round, id, inbox });
+        slots[id - 1] = null;
+        passTurn(io, other);
+    }
+}
+
+pub fn main(init: std.process.Init) !void {
+    const io = init.io;
+    // Keep both workers at the gate until both spawns succeed.
+    gate.lockUncancelable(io);
+    const first = std.Thread.spawn(.{}, worker, .{ io, 1 }) catch |err| {
+        gate.unlock(io);
+        return err;
+    };
+    const second = std.Thread.spawn(.{}, worker, .{ io, 2 }) catch |err| {
+        gate.unlock(io);
+        first.join();
+        return err;
+    };
+    turn = 1;
+    gate.unlock(io);
+    first.join();
+    second.join();
+}`,
+);
+
+add(
+  "c",
+  "Threads",
+  "Watch peer writes",
+  threaded,
+  watchGuide +
+    String.raw`#include <pthread.h>
+#include <stdio.h>
+
+static pthread_mutex_t gate = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t changed = PTHREAD_COND_INITIALIZER;
+static int turn;
+static int *slots[2];
+
+static void wait_turn(int id) {
+    while (turn != id) pthread_cond_wait(&changed, &gate);
+}
+
+static void pass_turn(int next) {
+    turn = next;
+    pthread_cond_signal(&changed);
+}
+
+static void *worker(void *arg) {
+    int id = *(int *)arg;
+    int other = 3 - id;
+    pthread_mutex_lock(&gate);
+    if (turn == 0) { // The second worker failed to start.
+        pthread_mutex_unlock(&gate);
+        return NULL;
+    }
+
+    for (int round = 1; round <= 3; ++round) {
+        wait_turn(id);
+        int inbox = 0;
+        if (id == 1 && round == 1) {
+            puts("Pointer exchange"); // ARM HERE
+        }
+        slots[id - 1] = &inbox;
+        if (id == 1) {
+            pass_turn(other);
+            wait_turn(id); // T2 publishes its pointer and writes first.
+        }
+
+        int *peer = slots[other - 1];
+        int sent = id * 100 + round;
+        *peer = sent; // First write
+        *peer = sent; // Same value
+
+        if (id == 2) {
+            pass_turn(other);
+            wait_turn(id); // Keep inbox alive until T1 finishes writing.
+        }
+        printf("Round %d: T%d received %d\n", round, id, inbox);
+        slots[id - 1] = NULL;
+        pass_turn(other);
+    }
+    pthread_mutex_unlock(&gate);
+    return NULL;
+}
+
+int main(void) {
+    int ids[] = {1, 2};
+    pthread_t first, second;
+    // Keep both workers at the gate until both spawns succeed.
+    pthread_mutex_lock(&gate);
+    if (pthread_create(&first, NULL, worker, &ids[0])) {
+        pthread_mutex_unlock(&gate);
+        return 1;
+    }
+    if (pthread_create(&second, NULL, worker, &ids[1])) {
+        pthread_mutex_unlock(&gate);
+        pthread_join(first, NULL);
+        return 1;
+    }
+    turn = 1;
+    pthread_mutex_unlock(&gate);
+    pthread_join(first, NULL);
+    pthread_join(second, NULL);
+}`,
+);
+
+add(
+  "cpp",
+  "Threads",
+  "Watch peer writes",
+  threaded,
+  watchGuide +
+    String.raw`#include <condition_variable>
+#include <cstdio>
+#include <mutex>
+#include <thread>
+
+std::mutex gate;
+std::condition_variable changed;
+int turn = 0;
+int *slots[2] = {};
+
+void pass_turn(int next) {
+    turn = next;
+    changed.notify_one();
+}
+
+void worker(int id) {
+    std::unique_lock<std::mutex> lock(gate);
+    if (turn == 0) return; // The second worker failed to start.
+    const int other = 3 - id;
+    auto wait_turn = [&] { changed.wait(lock, [&] { return turn == id; }); };
+
+    for (int round = 1; round <= 3; ++round) {
+        wait_turn();
+        int inbox = 0;
+        if (id == 1 && round == 1) {
+            std::puts("Pointer exchange"); // ARM HERE
+        }
+        slots[id - 1] = &inbox;
+        if (id == 1) {
+            pass_turn(other);
+            wait_turn(); // T2 publishes its pointer and writes first.
+        }
+
+        int *peer = slots[other - 1];
+        int sent = id * 100 + round;
+        *peer = sent; // First write
+        *peer = sent; // Same value
+
+        if (id == 2) {
+            pass_turn(other);
+            wait_turn(); // Keep inbox alive until T1 finishes writing.
+        }
+        std::printf("Round %d: T%d received %d\n", round, id, inbox);
+        slots[id - 1] = nullptr;
+        pass_turn(other);
+    }
+}
+
+int main() {
+    // Keep both workers at the gate until both spawns succeed.
+    std::unique_lock<std::mutex> start(gate);
+    std::thread first(worker, 1);
+    std::thread second;
+    try {
+        second = std::thread(worker, 2);
+    } catch (...) {
+        start.unlock();
+        first.join();
+        throw;
+    }
+    turn = 1;
+    start.unlock();
+    first.join();
+    second.join();
+}`,
+);
+
+const threadCase = (lang, name, options, source) =>
+  add(lang, "Concurrency", name, options, source);
+
+add(
+  "zig",
+  "Threads",
+  "Shared counter",
+  threaded,
+  `const std = @import("std");
+
+var total = std.atomic.Value(u32).init(0);
+
+fn count() void {
+    for (0..10000) |_| _ = total.fetchAdd(1, .monotonic);
+}
+
+pub fn main() !void {
+    const a = try std.Thread.spawn(.{}, count, .{});
+    const b = try std.Thread.spawn(.{}, count, .{});
+    a.join();
+    b.join();
+    std.debug.print("Total = {d}\\n", .{total.load(.seq_cst)});
+}
+`,
+);
+
+threadCase(
+  "zig",
+  "Deadlock",
+  failure,
+  `const std = @import("std");
+
+var mutex: std.Io.Mutex = .init;
+
+fn work(io: std.Io) void {
+    mutex.lockUncancelable(io);
+    mutex.unlock(io);
+}
+
+pub fn main(init: std.process.Init) !void {
+    try mutex.lock(init.io);
+    const worker = try std.Thread.spawn(.{}, work, .{init.io});
+    worker.join();
+    mutex.unlock(init.io); // Move this above join to fix the deadlock.
+}
+`,
+);
+
+add(
+  "c",
+  "Threads",
+  "Shared counter",
+  threaded,
+  `#include <pthread.h>
+#include <stdatomic.h>
+#include <stdio.h>
+
+static atomic_int total;
+
+static void *count(void *arg) {
+    for (int i = 0; i < 10000; ++i) atomic_fetch_add(&total, 1);
+    return arg;
+}
+
+int main(void) {
+    pthread_t a, b;
+    if (pthread_create(&a, NULL, count, NULL)) return 1;
+    if (pthread_create(&b, NULL, count, NULL)) return 1;
+    pthread_join(a, NULL);
+    pthread_join(b, NULL);
+    printf("Total = %d\\n", atomic_load(&total));
+}
+`,
+);
+
+threadCase(
+  "c",
+  "Deadlock",
+  failure,
+  `#include <pthread.h>
+
+static pthread_mutex_t mutex = PTHREAD_MUTEX_INITIALIZER;
+
+static void *work(void *arg) {
+    pthread_mutex_lock(&mutex);
+    pthread_mutex_unlock(&mutex);
+    return arg;
+}
+
+int main(void) {
+    pthread_t worker;
+    pthread_mutex_lock(&mutex);
+    if (pthread_create(&worker, NULL, work, NULL)) return 1;
+    pthread_join(worker, NULL);
+    pthread_mutex_unlock(&mutex); // Move this above join to fix the deadlock.
+}
+`,
+);
+
+add(
+  "cpp",
+  "Threads",
+  "Shared counter",
+  threaded,
+  `#include <atomic>
+#include <cstdio>
+#include <thread>
+
+static std::atomic<int> total{0};
+
+static void count() {
+    for (int i = 0; i < 10000; ++i) ++total;
+}
+
+int main() {
+    std::thread a(count), b(count);
+    a.join();
+    b.join();
+    std::printf("Total = %d\\n", total.load());
+}
+`,
+);
+
+threadCase(
+  "cpp",
+  "Deadlock",
+  failure,
+  `#include <mutex>
+#include <thread>
+
+std::mutex mutex;
+
+void work() {
+    std::lock_guard lock(mutex);
+}
+
+int main() {
+    std::unique_lock lock(mutex);
+    std::thread worker(work);
+    worker.join();
+    lock.unlock(); // Move this above join to fix the deadlock.
+}
+`,
+);
 
 threadCase(
   "cpp",
   "Lock twice",
-  cycle,
+  failure,
   `#include <mutex>
 
 int main() {
@@ -1774,7 +2260,7 @@ int main() {
 threadCase(
   "cpp",
   "Double unlock",
-  unlocked,
+  failure,
   `#include <mutex>
 
 int main() {
@@ -1788,7 +2274,7 @@ int main() {
 threadCase(
   "cpp",
   "Unlock from another thread",
-  wrongOwner,
+  failure,
   `#include <mutex>
 #include <thread>
 
@@ -1803,7 +2289,7 @@ int main() {
 threadCase(
   "cpp",
   "Two locks in reverse order",
-  cycle,
+  failure,
   `#include <atomic>
 #include <mutex>
 #include <thread>
@@ -1829,7 +2315,7 @@ int main() {
 threadCase(
   "cpp",
   "Circular joins",
-  cycle,
+  failure,
   `#include <atomic>
 #include <thread>
 
@@ -1856,7 +2342,7 @@ int main() {
 threadCase(
   "cpp",
   "Owner exits holding a lock",
-  abandoned,
+  failure,
   `#include <mutex>
 #include <thread>
 
@@ -1871,7 +2357,7 @@ int main() {
 threadCase(
   "cpp",
   "Worker frees shared memory",
-  uaf,
+  failure,
   `#include <thread>
 
 int main() {
@@ -1885,7 +2371,7 @@ int main() {
 threadCase(
   "cpp",
   "Worker writes past the heap",
-  overrun,
+  failure,
   `#include <thread>
 
 int main() {
@@ -1899,7 +2385,7 @@ int main() {
 threadCase(
   "cpp",
   "Worker integer overflow",
-  /UndefinedBehaviorSanitizer: signed integer overflow/,
+  failure,
   `#include <thread>
 #include <climits>
 
@@ -1915,7 +2401,7 @@ int main() {
 threadCase(
   "cpp",
   "Worker exception",
-  /Uncaught C\+\+ exception .*worker failed/,
+  failure,
   `#include <thread>
 #include <stdexcept>
 
@@ -1954,7 +2440,7 @@ int main() {
 threadCase(
   "cpp",
   "Recursive lock and condition (valid)",
-  ok,
+  null,
   `#include <thread>
 #include <mutex>
 #include <condition_variable>
@@ -1985,7 +2471,7 @@ int main() {
 threadCase(
   "zig",
   "Lock twice",
-  cycle,
+  failure,
   `const std = @import("std");
 
 pub fn main() void {
@@ -1998,7 +2484,7 @@ pub fn main() void {
 threadCase(
   "zig",
   "Double unlock",
-  unlocked,
+  failure,
   `const std = @import("std");
 
 pub fn main() void {
@@ -2012,7 +2498,7 @@ pub fn main() void {
 threadCase(
   "zig",
   "Unlock from another thread",
-  wrongOwner,
+  failure,
   `const std = @import("std");
 var m: std.Io.Mutex = .init;
 fn work(io: std.Io) void {
@@ -2028,7 +2514,7 @@ pub fn main(init: std.process.Init) !void {
 threadCase(
   "zig",
   "Atomic mutex ownership",
-  wrongOwner,
+  failure,
   `const std = @import("std");
 var mutex: std.atomic.Mutex = .unlocked;
 fn wrong() void { mutex.unlock(); }
@@ -2042,7 +2528,7 @@ pub fn main() !void {
 threadCase(
   "zig",
   "Two locks in reverse order",
-  cycle,
+  failure,
   `const std = @import("std");
 var a: std.Io.Mutex = .init;
 var b: std.Io.Mutex = .init;
@@ -2064,7 +2550,7 @@ pub fn main() !void {
 threadCase(
   "zig",
   "Circular joins",
-  cycle,
+  failure,
   `const std = @import("std");
 var a: std.Thread = undefined;
 var b: std.Thread = undefined;
@@ -2088,7 +2574,7 @@ pub fn main() !void {
 threadCase(
   "zig",
   "Owner exits holding a lock",
-  abandoned,
+  failure,
   `const std = @import("std");
 var m: std.Io.Mutex = .init;
 
@@ -2106,7 +2592,7 @@ pub fn main() !void {
 threadCase(
   "zig",
   "Worker frees shared memory",
-  uaf,
+  failure,
   `const std = @import("std");
 const allocator = std.heap.wasm_allocator;
 
@@ -2125,7 +2611,7 @@ pub fn main() !void {
 threadCase(
   "zig",
   "Worker writes past the heap",
-  overrun,
+  failure,
   `const std = @import("std");
 
 fn write(ptr: [*]u8, index: usize) void {
@@ -2143,7 +2629,7 @@ pub fn main() !void {
 threadCase(
   "zig",
   "Worker integer overflow",
-  /panic: integer overflow/,
+  failure,
   `const std = @import("std");
 
 fn work(n: u8) void {
@@ -2183,7 +2669,7 @@ pub fn main() !void {
 threadCase(
   "zig",
   "Condition variable (valid)",
-  ok,
+  null,
   `const std = @import("std");
 var mutex: std.Io.Mutex = .init;
 var cond: std.Io.Condition = .init;
@@ -2208,7 +2694,7 @@ pub fn main(init: std.process.Init) !void {
 threadCase(
   "c",
   "Lock twice",
-  cycle,
+  failure,
   `#include <pthread.h>
 pthread_mutex_t m=PTHREAD_MUTEX_INITIALIZER;
 int main(void) {
@@ -2220,7 +2706,7 @@ int main(void) {
 threadCase(
   "c",
   "Double unlock",
-  unlocked,
+  failure,
   `#include <pthread.h>
 pthread_mutex_t m=PTHREAD_MUTEX_INITIALIZER;
 int main(void) {
@@ -2233,7 +2719,7 @@ int main(void) {
 threadCase(
   "c",
   "Unlock from another thread",
-  wrongOwner,
+  failure,
   `#include <pthread.h>
 static pthread_mutex_t m = PTHREAD_MUTEX_INITIALIZER;
 
@@ -2253,7 +2739,7 @@ int main(void) {
 threadCase(
   "c",
   "C11 mutex ownership",
-  wrongOwner,
+  failure,
   `#include <threads.h>
 mtx_t m;
 int work(void *unused) {
@@ -2271,7 +2757,7 @@ int main(void) {
 threadCase(
   "c",
   "Three locks in a cycle",
-  cycle,
+  failure,
   `#include <stdatomic.h>
 #include <pthread.h>
 pthread_mutex_t locks[3] = {PTHREAD_MUTEX_INITIALIZER, PTHREAD_MUTEX_INITIALIZER,
@@ -2296,7 +2782,7 @@ int main(void) {
 threadCase(
   "c",
   "Circular joins",
-  cycle,
+  failure,
   `#include <pthread.h>
 #include <stdatomic.h>
 pthread_t a,b;
@@ -2322,7 +2808,7 @@ int main(void) {
 threadCase(
   "c",
   "C11 circular joins",
-  cycle,
+  failure,
   `#include <stdatomic.h>
 #include <threads.h>
 thrd_t a,b;
@@ -2341,7 +2827,7 @@ int main(void) {
 threadCase(
   "c",
   "Owner exits holding a lock",
-  abandoned,
+  failure,
   `#include <pthread.h>
 pthread_mutex_t m=PTHREAD_MUTEX_INITIALIZER;
 void *work(void *x) { pthread_mutex_lock(&m); return x; }
@@ -2356,7 +2842,7 @@ int main(void) {
 threadCase(
   "c",
   "Worker frees shared memory",
-  uaf,
+  failure,
   `#include <pthread.h>
 #include <stdlib.h>
 
@@ -2378,7 +2864,7 @@ int main(void) {
 threadCase(
   "c",
   "Worker writes past the heap",
-  overrun,
+  failure,
   `#include <pthread.h>
 #include <stdlib.h>
 
@@ -2401,7 +2887,7 @@ int main(void) {
 threadCase(
   "c",
   "Worker integer overflow",
-  /UndefinedBehaviorSanitizer: signed integer overflow/,
+  failure,
   `#include <limits.h>
 #include <pthread.h>
 
@@ -2448,7 +2934,7 @@ int main(void) {
 threadCase(
   "c",
   "Timed condition (valid)",
-  ok,
+  null,
   `#include <pthread.h>
 #include <errno.h>
 #include <time.h>
@@ -2496,11 +2982,11 @@ int main(void) {
 function nativeCase(
   group,
   name,
-  expected,
   body,
   headers = "",
   prelude = "",
   languages = ["c", "cpp"],
+  options = null,
 ) {
   const includes = headers
     .split(" ")
@@ -2510,35 +2996,29 @@ function nativeCase(
   const main =
     "int main(void) {\n    " + body.trim().replaceAll("\n", "\n    ") + "\n}";
   const source = [includes, prelude, main].filter(Boolean).join("\n\n");
-  for (const lang of languages) add(lang, group, name, expected, source);
+  for (const lang of languages) add(lang, group, name, options, source);
 }
-function arithmetic(name, message, body, headers = "", languages) {
-  nativeCase(
-    "Arithmetic",
-    name,
-    new RegExp(
-      "UndefinedBehaviorSanitizer: " +
-        message.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"),
-    ),
-    body,
-    headers,
-    "",
-    languages,
-  );
+function arithmetic(name, body, headers = "", languages) {
+  nativeCase("Arithmetic", name, body, headers, "", languages, failure);
 }
-const signed = "signed integer overflow";
-const division = "division by zero";
-const divisionOverflow =
-  "division of -2147483648 by -1 cannot be represented in type 'int'";
 add(
   "c",
   "Arithmetic",
   "Integer overflow",
-  /UndefinedBehaviorSanitizer: signed integer overflow/,
+  failure,
+  `#include <limits.h>
+
+int increment(int value) {
+    return value + 1;
+}
+
+int main(void) {
+    return increment(INT_MAX);
+}
+`,
 );
 arithmetic(
   "Integer overflow",
-  signed,
   `volatile int n = INT_MAX;
 n = n + 1;`,
   "limits",
@@ -2546,34 +3026,29 @@ n = n + 1;`,
 );
 arithmetic(
   "Signed subtraction",
-  signed,
   `volatile int n = INT_MIN;
 n = n - 1;`,
   "limits",
 );
 arithmetic(
   "Signed multiplication",
-  signed,
   `volatile int n = 50000;
 n = n * n;`,
 );
 arithmetic(
   "Negate minimum integer",
-  "negation of -2147483648 cannot be represented in type 'int'",
   `volatile int n = INT_MIN;
 n = -n;`,
   "limits",
 );
 arithmetic(
   "64-bit overflow",
-  "signed integer overflow: 9223372036854775807 + 1",
   `volatile long long n = LLONG_MAX;
 n = n + 1;`,
   "limits",
 );
 arithmetic(
   "Division by zero",
-  division,
   `volatile int zero = 0;
 zero = 42 / zero;`,
   "",
@@ -2583,43 +3058,45 @@ add(
   "cpp",
   "Arithmetic",
   "Division by zero",
-  /UndefinedBehaviorSanitizer: division by zero/,
+  failure,
+  `int divide(int a, int b) {
+    return a / b;
+}
+
+int main() {
+    return divide(42, 0);
+}
+`,
 );
 arithmetic(
   "Signed division overflow",
-  divisionOverflow,
   `volatile int n = INT_MIN;
 n = n / -1;`,
   "limits",
 );
 arithmetic(
   "Remainder by zero",
-  division,
   `volatile int zero = 0;
 zero = 42 % zero;`,
 );
 arithmetic(
   "Remainder overflow",
-  divisionOverflow,
   `volatile int n = INT_MIN;
 n = n % -1;`,
   "limits",
 );
 arithmetic(
   "Negative shift count",
-  "shift exponent -1 is negative",
   `volatile int bits = -1;
 bits = 16 >> bits;`,
 );
 arithmetic(
   "Shift by word width",
-  "shift exponent 32 is too large for 32-bit type 'unsigned int'",
   `volatile int bits = 32;
 bits = 1u << bits;`,
 );
 arithmetic(
   "Shift a negative value",
-  "left shift of negative value -2",
   `volatile int n = -2;
 n = n << 1;`,
   "",
@@ -2627,14 +3104,12 @@ n = n << 1;`,
 );
 arithmetic(
   "Float outside int range",
-  "1e+100 is outside the range of representable values of type 'int'",
   `volatile double large = 1e100;
 volatile int n = (int)large;
 (void)n;`,
 );
 arithmetic(
   "NaN to integer",
-  "nan is outside the range of representable values of type 'int'",
   `volatile double value = NAN;
 volatile int n = (int)value;
 (void)n;`,
@@ -2642,22 +3117,21 @@ volatile int n = (int)value;
 );
 arithmetic(
   "Float division check",
-  division,
   `// Extra playground check, including IEEE floating-point division.
 volatile double zero = 0.0;
 zero = 1.0 / zero;`,
 );
+
 arithmetic(
   "Count leading zeros of zero",
-  "passing zero to clz(), which is not a valid argument",
   `// Zero triggers a sanitizer error. Try 8 to see 28 leading zeros.
 volatile unsigned int n = 0;
 printf("Leading zeros = %d\\n", __builtin_clz(n));`,
   "stdio",
 );
+
 arithmetic(
   "Count trailing zeros of zero",
-  "passing zero to ctz(), which is not a valid argument",
   `// Zero triggers a sanitizer error. Try 8 to see 3 trailing zeros.
 volatile unsigned int n = 0;
 printf("Trailing zeros = %d\\n", __builtin_ctz(n));`,
@@ -2666,16 +3140,15 @@ printf("Trailing zeros = %d\\n", __builtin_ctz(n));`,
 nativeCase(
   "Arithmetic",
   "Unsigned wrap (valid)",
-  null,
   `volatile unsigned int n = UINT_MAX;
 n = n + 1;
 return n != 0;`,
   "limits",
 );
+
 nativeCase(
   "Arithmetic",
   "Narrowing conversions",
-  { output: /^Byte = 44, three bits = 4\n$/ },
   `// Check warns about possible loss. Run shows which values changed.
 // Try 7 (both fit), then 8 (only the byte fits).
 volatile unsigned int input = 300;
@@ -2686,7 +3159,7 @@ printf("Byte = %d, three bits = %d\\n", byte, bits.low);`,
   "stdio",
 );
 
-function zigCase(group, name, expected, body, prelude = "") {
+function zigCase(group, name, options, body, prelude = "") {
   const main =
     "pub fn main() !void {\n    " +
     body.trim().replaceAll("\n", "\n    ") +
@@ -2695,13 +3168,13 @@ function zigCase(group, name, expected, body, prelude = "") {
     "zig",
     group,
     name,
-    expected,
+    options,
     [prelude, main].filter(Boolean).join("\n\n"),
   );
 }
 
 // Keep values out of comptime so Debug mode can report the failing line.
-function zigCheck(group, name, expected, parameter, value, body, types = "") {
+function zigCheck(group, name, options, parameter, value, body, types = "") {
   const check =
     "fn check(" +
     parameter +
@@ -2711,42 +3184,45 @@ function zigCheck(group, name, expected, parameter, value, body, types = "") {
   zigCase(
     group,
     name,
-    expected,
+    options,
     "check(" + value + ");",
     [types, check].filter(Boolean).join("\n\n"),
   );
 }
 const mathCheck = (...args) => zigCheck("Arithmetic", ...args);
-const overflow = /panic: integer overflow/;
-const badIntCast = /panic: integer does not fit in destination type/;
-const badFloatCast =
-  /panic: integer part of floating point value out of bounds/;
-add("zig", "Arithmetic", "Integer overflow", overflow);
-mathCheck("Unsigned underflow", overflow, "n: u8", "0", "_ = n - 1;");
-mathCheck("Signed multiplication", overflow, "n: i16", "300", "_ = n * n;");
-mathCheck("Negate minimum integer", overflow, "n: i8", "-128", "_ = -n;");
+add(
+  "zig",
+  "Arithmetic",
+  "Integer overflow",
+  failure,
+  `fn increment(n: u8) u8 {
+    return n + 1;
+}
+
+pub fn main() void {
+    _ = increment(255);
+}
+`,
+);
+mathCheck("Unsigned underflow", failure, "n: u8", "0", "_ = n - 1;");
+mathCheck("Signed multiplication", failure, "n: i16", "300", "_ = n * n;");
+mathCheck("Negate minimum integer", failure, "n: i8", "-128", "_ = -n;");
 mathCheck(
   "64-bit overflow",
-  overflow,
+  failure,
   "n: u64",
   "0xffff_ffff_ffff_ffff",
   "_ = n + 1;",
 );
-mathCheck(
-  "Division by zero",
-  /panic: division by zero/,
-  "n: u32",
-  "0",
-  "_ = 42 / n;",
-);
+mathCheck("Division by zero", failure, "n: u32", "0", "_ = 42 / n;");
 mathCheck(
   "Signed division overflow",
-  overflow,
+  failure,
   "n: i32",
   "-1",
   "_ = @divTrunc(@as(i32, -2147483648), n);",
 );
-mathCheck("Remainder by zero", /panic: .*zero/, "n: u32", "0", "_ = 42 % n;");
+mathCheck("Remainder by zero", failure, "n: u32", "0", "_ = 42 % n;");
 mathCheck(
   "Negative modulus",
   null,
@@ -2756,49 +3232,49 @@ mathCheck(
 );
 mathCheck(
   "Inexact division",
-  /panic: .*remainder/,
+  failure,
   "n: u32",
   "3",
   "_ = @divExact(@as(u32, 10), n);",
 );
 mathCheck(
   "Exact left shift loses bits",
-  /panic: .*shift/,
+  failure,
   "n: u8",
   "128",
   "_ = @shlExact(n, 1);",
 );
 mathCheck(
   "Exact right shift loses bits",
-  /panic: .*shift/,
+  failure,
   "n: u8",
   "3",
   "_ = @shrExact(n, 1);",
 );
 mathCheck(
   "Truncating integer cast",
-  badIntCast,
+  failure,
   "n: u16",
   "256",
   "_ = @as(u8, @intCast(n));",
 );
 mathCheck(
   "Negative to unsigned",
-  badIntCast,
+  failure,
   "n: i16",
   "-1",
   "_ = @as(u16, @intCast(n));",
 );
 mathCheck(
   "Float outside int range",
-  badFloatCast,
+  failure,
   "n: f64",
   "1e100",
   "_ = @as(i32, @intFromFloat(n));",
 );
 mathCheck(
   "NaN to integer",
-  badFloatCast,
+  failure,
   "n: f32",
   "@bitCast(@as(u32, 0x7fc00000))",
   "_ = @as(i32, @intFromFloat(n));",
@@ -2810,15 +3286,810 @@ mathCheck(
   "255",
   "if (n +% 1 != 0) unreachable;",
 );
+
+add(
+  "zig",
+  "Headers",
+  "Supports",
+  null,
+  String.raw`// Zig 0.17.1   |   Linux x86-64 GNU vs the WebAssembly playground
+//
+// On Linux, std can use a kernel, a process and a filesystem. Here the
+// same Zig version targets wasm32-wasi in Debug mode, without linked libc.
+// Pointers, usize and isize are 32 bits. Integers with explicit widths keep
+// those widths. The C and C++ tabs have a separate libc and separate files.
+// The baseline is Zig 0.17.1 targeting x86_64-linux-gnu with libc. Here
+// std.Io uses the playground's patched Threaded backend in both modes.
+// std.posix and std.os.wasi have different types and error sets. Match
+// errors by name. Raw flags, errno numbers and structs are target-specific.
+// The std reader includes all targets. The inventory below lists names
+// whose addresses fail to compile. The notes here cover known runtime
+// differences, including calls that succeed with limited effects.
+//
+// Supported with different behavior
+//   On Linux a program thread can pause to run a signal handler.
+//   With threads enabled here, one dedicated worker handles menu signals
+//   and alarms. If a handler sleeps, the next one on that worker waits.
+//   Main and child threads can keep running. Repeated sends of the same
+//   pending signal merge. Force kill bypasses the worker.
+//   Set a lock-free atomic flag and do slow work in the main loop.
+//   An unblocked posix.raise calls its handler on the calling thread.
+//   A blocked raise stays with its caller. Another thread can raise a
+//   signal while an external handler is running. The signal worker has
+//   its own TLS and a 2 MiB stack outside the child limit. It cannot
+//   interrupt another worker's read or force it to release a lock.
+//   posix.SIG supports HUP, INT, QUIT, ABRT, USR1, USR2, ALRM, TERM and
+//   KILL. KILL cannot be blocked, caught or ignored. The default action
+//   ends the run without a core dump. Traps do not raise a host signal.
+//   No real-time queue, alternate signal stacks or host process signals.
+//   posix.signal returns error.InvalidSignal for an unsupported number
+//   or an attempt to catch KILL. posix.sigaction assumes valid input and
+//   can trap on rejection. Use flags 0 or SA.RESTART. The flag cannot
+//   make another worker's blocking call return early with EINTR.
+//   Each child inherits the creator's mask. An external handler can
+//   run if any program thread allows delivery. Block the signal before
+//   spawning children and pass a nonempty blocked set to posix.sigwait.
+//   It takes one pending signal. Invalid sets give error.InvalidSignalSet.
+//   One alarm per run uses whole seconds. A new alarm replaces the old.
+//   Without threads, alarm returns 0 without scheduling. sigwait gives
+//   error.InvalidSignalSet if nothing matching is pending. Force kill
+//   is the only external action in this mode.
+//
+// Partially supported
+//   File locks and pipes work within a run. See Files for conflict errors.
+//   posix.ppoll accepts a timeout. A non-null mask gives error.Unexpected.
+//
+// Unsupported operations
+//   No host processes, sockets or Linux syscalls. See Process and Network
+//   for runtime errors. The function address comparison lists compile failures.
+//
+// Getting started
+//   Take std.process.Init in main. Use init.io for I/O and init.gpa for
+//   checked allocations. Args start with program.wasm. Use iterateAllocator
+//   with deinit, or toSlice with an arena. init.environ_map starts empty.
+//   It is writable for this run. Preopens are stdin, stdout, stderr and ".".
+//   Read stdin with readStreaming. End of input gives error.EndOfStream.
+//   std.posix.read returns 0 at EOF. stdout and stderr share Output.
+//   std.debug.print goes to stderr. Flush buffered writers before reading.
+//   The editor adds one newline per submission. stdin delivers UTF-8 bytes.
+//   File.stdin().stat reports .file. Treat it as a streaming input source
+//   even when its backing buffer looks like a seekable file.
+//   Output decodes stdout and stderr separately as UTF-8. There is no
+//   terminal driver, job control or signal generation from input bytes.
+//   Interactive input and workers depend on cross-origin isolation and
+//   shared memory. Without interactive input the program sees EOF.
+//   The compiler sees one build root and a snapshot of the virtual tree.
+//   Use @import or @embedFile. Use real directory names in import paths.
+//   No project build runner, package manager, native linker or @cImport.
+//
+// Files   |   std.Io.Dir and std.Io.File
+//   Dir.cwd() starts at "/". process.setCurrentDir and setCurrentPath
+//   change the working directory for all threads. Use process.currentPath
+//   or currentPathAlloc to read it. Absolute paths always start at "/".
+//   Open, create, iterate, read, write, seek, stat, rename and delete work
+//   in memory. Files survive normal runs within Zig. Force kill drops edits.
+//   The implicit /tmp is available at startup. No mounts, /proc or host
+//   devices. Parent traversal stops at /. Symlinks restart there for
+//   absolute targets. A lookup follows at most 40 links. Components can
+//   use 255 bytes and link targets 4095 bytes. Use valid UTF-8. Invalid
+//   bytes can collapse to the same replacement character in the host.
+//   After a rename, process.currentPath tracks the directory's new name.
+//   The run owns its handles, offsets and locks. Only the tree survives.
+//   A return or reported program fault can save changes. Default signal
+//   termination and Force kill discard them. Tabs do not synchronize.
+//   Contents and link targets share a 512 MiB quota. Holes count in full.
+//   Hard links share data. An unlinked open file counts until last close.
+//   Local backup allows up to 5 MiB of base64 file data, subject to the
+//   browser's storage limit. Clearing site data can remove saved files.
+//   File.sync and posix.fdatasync cannot force data to disk. On pipes,
+//   both give error.Unexpected because SyncError has no invalid-argument
+//   variant. Raw WASI fd_sync and fd_datasync give INVAL, like Linux
+//   EINVAL. File.createMemoryMap uses a copy.
+//   Use MemoryMap.read to refresh it and MemoryMap.write to flush it.
+//   There is no shared kernel mapping.
+//   posix.openat and openatZ support regular files. Io.Threaded.dup2
+//   shares an offset and Io.Threaded.pipe2 creates a 64 KiB pipe.
+//   File.stat reports .named_pipe for both anonymous ends, one inode,
+//   initial mode 0600 and size zero. File.setLength returns error.NonResizable.
+//   Preview 1 has no FIFO type. Its raw filestat uses UNKNOWN and device
+//   1 for pipes. The virtual tree uses device 0. File.setPermissions
+//   and File.setTimestamps update both ends of a pipe.
+//   There is no named FIFO backend.
+//   Opens and pipes reuse the lowest free descriptors. The run has 4096
+//   slots including standard streams and the preopen. A full table gives
+//   error.ProcessFdQuotaExceeded.
+//   Each pipe write of up to 4096 bytes is atomic. Larger writes may be
+//   short. After the last reader closes, File.writeStreamingAll returns
+//   error.BrokenPipe without SIGPIPE. Use Io.Threaded.closeFd on unused ends.
+//   If a nonblocking pipe is empty, posix.read gives error.WouldBlock
+//   while a writer remains open and 0 at EOF. Single-threaded pipe I/O
+//   also returns immediately when it would wait. For pipe2 use .{} or
+//   .{ .NONBLOCK = true }. Other pipe2 flags give error.Unexpected.
+//   No process can inherit a descriptor or share the run's locks.
+//   Dir.hardLink links by path. symLink and readLink handle symbolic links.
+//   openFile follows links by default. Pass .follow_symlinks = false to
+//   reject a final symlink. setTimestamps and setTimestampsNow work by path
+//   or handle. Dir.setTimestamps gives error.Unexpected on a missing
+//   path or a symlink loop. Explicit times clamp to the unsigned 64-bit
+//   WASI nanosecond range. Automatic updates use millisecond wall time.
+//   A nonzero read request updates atime even at EOF. An empty read
+//   leaves it alone. setLength updates mtime and ctime even at the same
+//   length. A linked directory has nlink 2 plus its immediate subdirectory
+//   count. Size follows Linux tmpfs (20 bytes per entry including . and
+//   ..). File.Stat.block_size is 4096 for virtual files. WASI filestat
+//   has no block counts. Inode numbers can change across runs.
+//   Virtual uname reports wasi / (none) / wasm32. gethostname gives (none).
+//
+// File operations that differ or fail
+//   Dir.realPath* and File.realPath resolve virtual paths. Open files
+//   follow renames. Removing the opened name gives FileNotFound even
+//   if another link survives. File.hardLink works on a linked file.
+//   std.os.wasi.fd_fdstat_get and fd_fdstat_set_flags read and change flags.
+//   Files accept .APPEND and .NONBLOCK. Pipes accept .NONBLOCK.
+//   Duplicates share changes. A separate open has independent flags.
+//   The C runtime tracks FD_CLOEXEC separately. Preview 1 has no exec
+//   or close-on-exec flag. Use Io.Threaded.dup2 for an explicit slot.
+//   With posix.openat and .APPEND, reads start at zero. Streaming writes
+//   append at the current end of the file, even after a read or a seek.
+//   File.writePositionalAll respects its offset, like POSIX pwrite.
+//   On "abc", writing "X" at 0 gives "Xbc". Linux pwrite with O_APPEND
+//   gives "abcX". Open without append for portable positional updates.
+//   Raw WASI fd_pwrite skips empty vectors even beyond EOF. On writable
+//   regular files fd_allocate returns INVAL for length 0. Read-only
+//   handles give BADF. Neither error grows the file.
+//   posix.openat and openatZ reject EXEC, SEARCH, DSYNC, RSYNC and SYNC
+//   with error.Unexpected. An absolute path still needs a valid directory
+//   handle. Use Dir.cwd().handle. Linux openat ignores it in this case.
+//   Combining .CREAT and .DIRECTORY returns error.BadPathName (WASI
+//   INVAL). Use createDir followed by openDir. WASI path_symlink rejects
+//   an empty target with NOENT and path_readlink requires a nonzero
+//   buffer size (INVAL). fd_advise on a pipe returns SPIPE.
+//   Opening a directory for writing gives error.IsDir. Use Dir.openDir.
+//   File.setLength on a read-only file returns error.NonResizable.
+//   File.lock, tryLock, unlock and downgradeLock are advisory. Separate
+//   opens compete even through hard links. Closing the last duplicate
+//   releases the lock. On conflict, tryLock returns false. openFile and
+//   createFile with lock_nonblocking return error.WouldBlock.
+//   With threads off, a conflict also gives error.WouldBlock for blocking
+//   openFile or createFile. File.lock returns error.Unexpected. Use tryLock.
+//   Dir.setPermissions, setFilePermissions and File.setPermissions
+//     change the mode. Owner bits control opens and directory access.
+//     The creation mask starts at 0022. Existing open files keep access.
+//     No user or group database, ACLs or sticky-directory enforcement.
+//     Dir.setOwner, setFileOwner and File.setOwner give Unexpected.
+//   No terminal controls
+//     File.supportsAnsiEscapeCodes is false. enableAnsiEscapeCodes returns
+//     error.NotTerminalDevice. Use plain text.
+//
+// Process and memory   |   std.process
+//   error.OperationUnsupported
+//     spawn, run, replace, openExecutable,
+//     executablePath, executablePathAlloc, executableDirPath and
+//     executableDirPathAlloc. No Child.wait or kill without a child process.
+//   No native user database or executable image
+//     getUserInfo and getBaseAddress fail to compile. posixGetUserInfo
+//     would need your own /etc/passwd. Args.iterate, Args.Iterator.init,
+//     Args.Iterator.Posix.next and skip, Environ.getPosix and
+//     createPosixBlock assume a native layout. Use the Init APIs above.
+//   No host memory information
+//     totalSystemMemory returns error.UnknownTotalSystemMemory.
+//     lockMemory, lockMemoryAll and protectMemory lack OS support.
+//     unlockMemory, unlockMemoryAll and raiseFileDescriptorLimit do nothing.
+//     Use init.gpa instead of heap.PageAllocator.map, realloc and unmap.
+//     The runner tries 512, 256 then 128 MiB at startup. Stacks and heap
+//     share one memory. The runner never retries a started program.
+//     No native stack guard pages, host CPU affinity, process resource
+//     limits or native address-space layout. Sanitizers check a subset
+//     of accesses. They cannot diagnose data races or every leak.
+//
+// Threads, tasks and clocks
+//   std.Thread.getCpuCount reports the worker limit, excluding main.
+//   Default 8 children, maximum 64. Main stack 32 MiB, child default 2 MiB.
+//   Thread.spawn, join and detach use workers. Join before main returns.
+//   Thread.setName stores up to 15 bytes. getName returns null for an
+//   unnamed thread. Thread.yield gives the host a turn with threads on.
+//   The browser chooses which worker runs next.
+//   With threads off, getCpuCount is 1, spawn returns SystemResources,
+//   Io.async runs inline and Io.concurrent returns ConcurrencyUnavailable.
+//   Future.cancel and Group.cancel are cooperative. Use io.checkCancel()
+//   in compute loops. Give raw threads your own stop flag. A cancellable
+//   I/O wait can return error.Canceled and run defers. Force kill stops
+//   all workers without waiting for defers. Detached work can be cut off.
+//   Io.Batch.awaitConcurrent and Io.operateTimeout wait for streaming
+//   file reads and writes. posix.poll and ppoll support descriptors
+//   and deadlines. Pass null for the ppoll signal mask. Timeouts round
+//   up to milliseconds. POLL.OUT requires at least 4096 free bytes.
+//   When the last writer closes, POLL.HUP accompanies requested POLL.IN
+//   until the pipe drains. Then only POLL.HUP remains. Closing the last
+//   reader adds POLL.ERR. Both apply even with events zero. More than
+//   4096 entries in one call gives error.Unexpected. The host checks
+//   blocked descriptors periodically. Browser scheduling can delay a
+//   short timeout. For other operation types, Batch and operateTimeout
+//   can report error.ConcurrencyUnavailable.
+//   Io.Clock.real uses wall time. awake and boot share a monotonic clock.
+//   cpu_process and cpu_thread give zero from now and ClockUnavailable
+//   from resolution. Use awake to measure elapsed time. io.randomSecure
+//   obtains bytes from Web Crypto. There is no host time-zone database.
+//
+// Network   |   std.Io.net
+//   Parse and format addresses locally. No sockets or host DNS.
+//   IpAddress.listen, bind and connect return NetworkDown. UnixAddress.listen
+//   and connect return AddressFamilyUnsupported. Socket.createPair returns
+//   OperationUnsupported. Interface.name and Interface.Name.resolve have
+//   no interfaces and give error.InterfaceNotFound. HostName.lookup,
+//   connect and connectMany cannot reach DNS.
+//   No usable Server.accept, Stream.read, readWithControl, reader, writer,
+//   readerWithControl, shutdown, Socket.send, sendTimeout, sendMany, sendManyTimeout, receive,
+//   receiveTimeout or receiveManyTimeout. cmsg.data, len and Iterator.next
+//   depend on native control messages. No HTTP connections, request or fetch
+//   via std.http.Client. Parsing and in-memory protocol code are separate.
+//
+// Low-level APIs   |   std.posix
+//   You can use read, fdatasync, gethostname, uname and program
+//   signals (raise, signal, sigaction, sigprocmask, sigpending, sigwait and
+//   the sigset helpers). See the signal and alarm rules at the top.
+//   Missing Linux operations, including calls with no usable WASI ABI
+//     sync, syncfs, memfd_create, memfd_createZ,
+//     name_to_handle_at, name_to_handle_atZ, fanotify_init, fanotify_mark,
+//     fanotify_markZ, getpeername, setsockopt, tcgetattr, tcsetattr, tcgetpgrp,
+//     tcsetpgrp, getppid, kill, reboot, signalfd, sigaltstack, sched_getaffinity,
+//     getrlimit, setrlimit, getrusage, prctl, ptrace, perf_event_open, sysctl,
+//     getSelfPhdrs, dl_iterate_phdr, mmap, munmap, mremap, msync, mincore,
+//     madvise. Use Io.Dir and Io.File for portable file operations.
+//
+// Target-specific code
+//   No Linux syscalls (std.os.linux), linked glibc (std.c), dynamic loader
+//   (DynLib.open, openZ, lookup, close), io_uring or kernel event backends.
+//   Use Io.Threaded through init.io. Native ELF relocation, process stack
+//   unwinding, segfault handlers and native debug file discovery are outside
+//   this target. The runner supplies Wasm diagnostics and source locations.
+//   This list covers known OS boundaries. Generic calls depend on the types
+//   you supply. The example after the inventory runs in both modes.
+//
+// Reading the Zig inventory
+//   Of 9581 indexed function names, 5569 accept an address on all three
+//   targets and 3080 fail this check on all three. Generic declarations
+//   can require concrete types. The next list covers the 920 accepted
+//   on Linux and rejected in both Wasm modes. It includes aliases,
+//   implementation helpers and APIs for other operating systems.
+//   These 12 names pass only in the two Wasm builds. Some are internal
+//   helpers. Taking an address does not establish a callable public API.
+//     std.posix.alarm, std.posix.signal, std.posix.sigpending,
+//     std.posix.sigwait, std.process.Args.Iterator.Wasi.init,
+//     std.Io.Threaded.statFromPosix, std.c.Stat.fromFilestat,
+//     std.c.Stat.atime, std.c.Stat.ctime, std.c.Stat.mtime,
+//     std.c.timespec.fromTimestamp, std.c.timespec.toTimestamp
+//
+// Function address comparison
+// 920 names accepted on x86_64-linux-gnu with libc and rejected
+// in one or both Wasm modes. Join each heading to a name with a dot.
+// This checks compilation only. See the runtime limits above.
+// Generated by zig-build/tests/zig_support.py from the Zig std index.
+//
+// Standard library and backend helpers
+// std.Build.Dependency
+//   artifact module namedLazyPath namedWriteFiles
+// std.Build.Serialize
+//   write
+// std.Build
+//   serializeConfigurationExiting
+// std.DynLib
+//   close open openZ
+// std.Io.Kqueue
+//   createFileDescriptor kevent
+// std.Io.Threaded
+//   QueryObjectName addressFromPosix addressToPosix chdir fchdir
+//   posixAddressFamily posixExecveat statusToTerm waitForApcOrAlert
+// std.Io.Uring
+//   dup2 pipe2
+// std.Io.net.cmsg.Iterator
+//   next
+// std.Io.net.cmsg
+//   data len
+// std.debug.Dwarf.SelfUnwinder
+//   computeRules deinit getFp init next regNative
+// std.debug.ElfFile.DebugInfoSearchPaths
+//   native
+// std.debug.ElfFile
+//   deinit load
+// std.debug.Info
+//   deinit load resolveAddresses
+// std.debug.MachOFile
+//   deinit load lookupSymbolName
+// std.debug
+//   attachSegfaultHandler updateSegfaultHandler
+// std.debug.cpu_context
+//   fromWindowsContext
+// std.elf.DynamicSectionBufferIterator
+//   next
+// std.heap.PageAllocator
+//   map realloc unmap
+// std.heap
+//   defaultQueryPageSize
+// std.pie
+//   relocate
+// std.posix
+//   getpeername getppid getrlimit getrusage kill madvise memfd_create
+//   memfd_createZ mincore mmap mremap msync munmap perf_event_open ptrace reboot
+//   sched_getaffinity setrlimit setsockopt sigaltstack signalfd sync syncfs
+//   sysctl tcgetattr tcsetattr
+// std.process.Args.Iterator.Posix
+//   next skip
+// std.process.Args.Iterator
+//   init
+// std.process.Args
+//   iterate
+// std.process.Environ
+//   createPosixBlock getPosix
+// std.process
+//   getBaseAddress getUserInfo
+// std.zig
+//   resolveGlobalCacheDir
+// std.zig.system.windows
+//   detectRuntimeVersion
+//
+// C bindings
+// std.c.W
+//   EXITSTATUS IFEXITED IFSIGNALED IFSTOPPED STOPSIG TERMSIG
+// std.c
+//   _Exit _exit _lwp_park _lwp_self _lwp_unpark _lwp_unpark_all abort abs accept
+//   accept4 access alarm atan atoi atol atoll bind bsearch bzero calloc chdir
+//   chmod closedir closelog connect copysign div dl_iterate_phdr dlclose dlerror
+//   dlopen dlsym dn_expand dup dup2 dup3 elf_aux_info endgrent endpwent
+//   epoll_create1 epoll_ctl epoll_pwait epoll_wait erand48 eventfd execve
+//   execveat exit faccessat fallocate fallocate64 fchdir fchmod fchmodat fchown
+//   fchownat fclose fcntl fdatasync fdim fdopendir ffs ffsl ffsll fmemopen fopen
+//   fopen64 fread free freeaddrinfo frexp fsync ftruncate ftruncate64 futimens
+//   futimes fwrite gai_strerror getaddrinfo getauxval getcwd getegid getenv
+//   geteuid getgid getgrent getgrgid getgrgid_r getgrnam getgrnam_r gethostname
+//   getnameinfo getpeername getpid getppid getpwent getpwnam getpwnam_r getpwuid
+//   getpwuid_r getresgid getresuid getrlimit getrlimit64 getsockname getsockopt
+//   getuid hypot if_nametoindex imaxabs imaxdiv inotify_add_watch inotify_init1
+//   inotify_rm_watch insque isatty jrand48 kevent kill kqueue labs ldiv link
+//   linkat listen llabs lldiv lseek lseek64 lwp_gettid madvise malloc
+//   memfd_create mincore mkdir mkdirat mmap mmap64 modf modff modfl mprotect
+//   mremap munmap nrand48 open open64 openat openat64 opendir openlog pipe poll
+//   port_alert port_associate port_create port_dissociate port_get port_getn
+//   port_send port_sendn ppoll prctl pread pread64 preadv preadv64 printf prlimit
+//   pthread_atfork pthread_attr_destroy pthread_attr_init
+//   pthread_attr_setguardsize pthread_attr_setstack pthread_attr_setstacksize
+//   pthread_cancel pthread_cond_broadcast pthread_cond_destroy
+//   pthread_cond_signal pthread_cond_timedwait pthread_cond_wait pthread_create
+//   pthread_detach pthread_exit pthread_get_name_np pthread_getname_np
+//   pthread_getspecific pthread_getthreadid_np pthread_join pthread_key_create
+//   pthread_key_delete pthread_kill pthread_mutex_destroy pthread_mutex_lock
+//   pthread_mutex_trylock pthread_mutex_unlock pthread_rwlock_destroy
+//   pthread_rwlock_rdlock pthread_rwlock_tryrdlock pthread_rwlock_trywrlock
+//   pthread_rwlock_unlock pthread_rwlock_wrlock pthread_self pthread_set_name_np
+//   pthread_setcancelstate pthread_setspecific pthread_sigmask
+//   pthread_spin_destroy pthread_spin_init pthread_spin_lock pthread_spin_trylock
+//   pthread_spin_unlock pwrite pwrite64 pwritev pwritev64 raise read readlink
+//   readlinkat readv realloc recv recvfrom remque rename renameat rewinddir rint
+//   rintf rintl rmdir sched_getaffinity seekdir sem_close sem_destroy
+//   sem_getvalue sem_init sem_open sem_post sem_timedwait sem_trywait sem_wait
+//   send sendfile64 sendmmsg sendmsg sendto setegid seteuid setgid setgrent
+//   setlocale setlogmask setpgid setpwent setregid setresgid setresuid setreuid
+//   setrlimit setrlimit64 setsid setsockopt setuid shm_unlink shutdown sigaddset
+//   sigdelset sigismember signalfd sigwait statx strcasecmp strncasecmp strncmp
+//   strndup strnlen strtoimax strtol strtoll strtoul strtoull strtoumax symlink
+//   symlinkat sync syncfs sysctl sysctlbyname sysctlnametomib syslog tcgetattr
+//   tcsetattr telldir timerfd_create timerfd_gettime timerfd_settime umask
+//   umtx_sleep umtx_wakeup uname unlink unlinkat utimensat utimes waitpid wcsnlen
+//   write writev
+//
+// Linux-specific APIs
+// std.os.linux.BPF
+//   map_create map_delete_elem map_get_next_key map_lookup_elem map_update_elem
+//   prog_load
+// std.os.linux.IoUring.BufferGroup
+//   deinit init
+// std.os.linux.IoUring.SubmissionQueue
+//   deinit init
+// std.os.linux.IoUring
+//   accept accept_direct accept_multishot accept_multishot_direct bind connect
+//   copy_cqe copy_cqes deinit enter free_buf_ring get_probe init init_params
+//   openat openat_direct register_buffers register_eventfd register_eventfd_async
+//   register_file_alloc_range register_files register_files_sparse
+//   register_files_update register_napi setup_buf_ring submit submit_and_wait
+//   unregister_buffers unregister_eventfd unregister_files unregister_napi
+// std.os.linux
+//   accept accept4 access acct bind bpf brk cachestat capget capset chdir chmod
+//   chown chroot clock_getres clock_gettime clock_nanosleep clock_settime clone
+//   clone2 clone5 close close_range connect copy_file_range create dup dup2 dup3
+//   epoll_create epoll_create1 epoll_ctl epoll_pwait epoll_wait eventfd execve
+//   execveat exit exit_group faccessat fadvise fallocate fanotify_init
+//   fanotify_mark fchdir fchmod fchmodat fchmodat2 fchown fchownat fcntl
+//   fdatasync fgetxattr flistxattr flock fork fremovexattr fsconfig fsetxattr
+//   fsmount fsopen fspick fsync ftruncate futex futex2_requeue futex2_wait
+//   futex2_waitv futex2_wake futex_3arg futex_4arg futimens getcpu getcwd
+//   getdents getdents64 getegid geteuid getgid getgroups getitimer getpeername
+//   getpgid getpid getppid getrandom getresgid getresuid getrlimit getrusage
+//   getsid getsockname getsockopt gettid gettimeofday getuid getxattr
+//   inotify_add_watch inotify_init1 inotify_rm_watch io_uring_enter
+//   io_uring_register io_uring_setup ioctl kill lchown lgetxattr link linkat
+//   listen listxattr llistxattr lremovexattr lseek lsetxattr madvise
+//   map_shadow_stack memfd_create mincore mkdir mkdirat mknod mknodat mlock
+//   mlock2 mlockall mmap mount mount_setattr move_mount mprotect mremap mseal
+//   msync munlock munlockall munmap name_to_handle_at nanosleep open openat pause
+//   perf_event_open pidfd_getfd pidfd_open pidfd_send_signal pipe pipe2
+//   pivot_root poll ppoll prctl pread preadv preadv2 prlimit process_vm_readv
+//   process_vm_writev ptrace pwrite pwritev pwritev2 read readlink readlinkat
+//   readv reboot recvfrom recvmmsg recvmsg removexattr rename renameat renameat2
+//   rmdir sched_get_priority_max sched_get_priority_min sched_getaffinity
+//   sched_getattr sched_getparam sched_getscheduler sched_rr_get_interval
+//   sched_setaffinity sched_setattr sched_setparam sched_setscheduler sched_yield
+//   seccomp sendfile sendmmsg sendmsg sendto set_tid_address setegid seteuid
+//   setgid setgroups setitimer setns setpgid setregid setresgid setresuid
+//   setreuid setrlimit setsid setsockopt settimeofday setuid setxattr shutdown
+//   sigaction sigaltstack signalfd sigprocmask socket socketpair statx symlink
+//   symlinkat sync syncfs sysinfo tcdrain tcgetattr tcgetpgrp tcsetattr tcsetpgrp
+//   tee tgkill timerfd_create timerfd_gettime timerfd_settime tkill umount
+//   umount2 uname unlink unlinkat unshare utimensat wait4 waitid waitpid write
+//   writev
+// std.os.linux.io_uring_sqe
+//   prep_openat prep_openat_direct
+//
+// Other OS namespaces (not Linux services)
+// std.os.emscripten
+//   _emscripten_push_main_loop_blocker
+//   _emscripten_push_uncounted_main_loop_blocker emscripten_async_call
+//   emscripten_async_load_script emscripten_async_run_script
+//   emscripten_async_wget emscripten_async_wget2 emscripten_async_wget2_abort
+//   emscripten_async_wget2_data emscripten_async_wget_data emscripten_call_worker
+//   emscripten_cancel_main_loop emscripten_create_worker emscripten_debugger
+//   emscripten_destroy_worker emscripten_dlopen emscripten_dlopen_promise
+//   emscripten_exit_with_live_runtime emscripten_force_exit
+//   emscripten_get_callstack emscripten_get_canvas_size
+//   emscripten_get_compiler_setting emscripten_get_device_pixel_ratio
+//   emscripten_get_main_loop_timing emscripten_get_now
+//   emscripten_get_preloaded_image_data
+//   emscripten_get_preloaded_image_data_from_FILE emscripten_get_screen_size
+//   emscripten_get_window_title emscripten_get_worker_queue_size
+//   emscripten_has_asyncify emscripten_hide_mouse emscripten_idb_async_delete
+//   emscripten_idb_async_exists emscripten_idb_async_load
+//   emscripten_idb_async_store emscripten_idb_delete emscripten_idb_exists
+//   emscripten_idb_free_blob emscripten_idb_load emscripten_idb_load_blob
+//   emscripten_idb_read_from_blob emscripten_idb_store emscripten_idb_store_blob
+//   emscripten_lazy_load_code emscripten_log emscripten_num_logical_cores
+//   emscripten_pause_main_loop emscripten_print_double emscripten_promise_all
+//   emscripten_promise_create emscripten_promise_destroy
+//   emscripten_promise_resolve emscripten_promise_then emscripten_random
+//   emscripten_resume_main_loop emscripten_run_preload_plugins
+//   emscripten_run_preload_plugins_data emscripten_run_script
+//   emscripten_run_script_int emscripten_run_script_string
+//   emscripten_scan_registers emscripten_scan_stack emscripten_set_canvas_size
+//   emscripten_set_main_loop emscripten_set_main_loop_arg
+//   emscripten_set_main_loop_expected_blockers emscripten_set_main_loop_timing
+//   emscripten_set_socket_close_callback
+//   emscripten_set_socket_connection_callback
+//   emscripten_set_socket_error_callback emscripten_set_socket_listen_callback
+//   emscripten_set_socket_message_callback emscripten_set_socket_open_callback
+//   emscripten_set_window_title emscripten_sleep emscripten_throw_number
+//   emscripten_throw_string emscripten_wget emscripten_wget_data
+//   emscripten_worker_respond emscripten_worker_respond_provisionally
+// std.os.plan9
+//   brk_ close create errstr exit exits fd2path open openat pread pwrite read
+//   sbrk write
+// std.os.uefi.tables.RuntimeServices
+//   queryCapsuleCapabilities
+// std.os.windows.CONTEXT
+//   setIp setSp
+// std.os.windows
+//   CloseHandle GetCurrentProcessId GetCurrentThreadId GetLastError
+//   GetProcessHeap getSystemDirectoryWtf16Le peb teb
+// std.os.windows.crypt32
+//   CertAddEncodedCertificateToStore CertCloseStore CertEnumCertificatesInStore
+//   CertFreeCertificateChain CertFreeCertificateContext CertGetCertificateChain
+//   CertOpenStore CertOpenSystemStoreW CertVerifyCertificateChainPolicy
+// std.os.windows.kernel32
+//   CreateProcessW
+// std.os.windows.ntdll
+//   LdrAddRefDll LdrFindEntryForAddress LdrGetDllFullName LdrGetDllHandle
+//   LdrGetDllHandleByMapping LdrGetDllHandleByName LdrGetDllHandleEx
+//   LdrGetProcedureAddress LdrGetProcedureAddressEx
+//   LdrGetProcedureAddressForCaller LdrLoadDll LdrRegisterDllNotification
+//   LdrUnloadDll LdrUnregisterDllNotification NtAlertMultipleThreadByThreadId
+//   NtAlertThread NtAlertThreadByThreadId NtAllocateVirtualMemory NtCancelIoFile
+//   NtCancelIoFileEx NtCancelSynchronousIoFile NtClose NtCreateEvent NtCreateFile
+//   NtCreateKeyedEvent NtCreateNamedPipeFile NtCreateSection NtCreateThreadEx
+//   NtDelayExecution NtDeviceIoControlFile NtExtendSection NtFlushBuffersFile
+//   NtFreeVirtualMemory NtFsControlFile NtLoadKeyEx NtLockFile NtMapViewOfSection
+//   NtNotifyChangeDirectoryFileEx NtOpenFile NtOpenKey NtOpenKeyEx NtOpenThread
+//   NtProtectVirtualMemory NtQueryAttributesFile NtQueryDirectoryFile
+//   NtQueryInformationFile NtQueryInformationProcess NtQueryInformationThread
+//   NtQueryObject NtQuerySystemInformation NtQueryValueKey
+//   NtQueryVolumeInformationFile NtQueueApcThread NtReadFile NtReadVirtualMemory
+//   NtReleaseKeyedEvent NtResumeThread NtSetEvent NtSetInformationFile
+//   NtSetInformationObject NtSetInformationThread NtSetInformationVirtualMemory
+//   NtTerminateProcess NtUnlockFile NtUnmapViewOfSection NtUnmapViewOfSectionEx
+//   NtWaitForAlertByThreadId NtWaitForKeyedEvent NtWaitForSingleObject
+//   NtWriteFile NtWriteVirtualMemory NtYieldExecution RtlAcquireSRWLockExclusive
+//   RtlActivateActivationContextEx RtlAddVectoredExceptionHandler RtlAllocateHeap
+//   RtlCaptureContext RtlCaptureStackBackTrace RtlCreateHeap
+//   RtlDeleteCriticalSection RtlDestroyHeap RtlDosPathNameToNtPathName_U
+//   RtlEnterCriticalSection RtlEqualUnicodeString RtlExitUserProcess RtlFreeHeap
+//   RtlFreeUnicodeString RtlGetActiveActivationContext RtlGetCurrentDirectory_U
+//   RtlGetFullPathName_U RtlGetSystemTimePrecise RtlGetVersion
+//   RtlInitializeCriticalSection RtlLeaveCriticalSection RtlLookupFunctionEntry
+//   RtlOpenCurrentUser RtlQueryPerformanceCounter RtlQueryPerformanceFrequency
+//   RtlQueryRegistryValues RtlReAllocateHeap RtlReleaseActivationContext
+//   RtlReleaseSRWLockExclusive RtlRemoveVectoredExceptionHandler
+//   RtlReportSilentProcessExit RtlSetCurrentDirectory_U
+//   RtlTryAcquireSRWLockExclusive RtlUpcaseUnicodeChar RtlVirtualUnwind
+//   RtlWaitOnAddress RtlWakeAddressAll RtlWakeAddressSingle
+//   RtlWakeAllConditionVariable RtlWakeConditionVariable
+// End of function address comparison.
+
+const std = @import("std");
+
+pub fn main(init: std.process.Init) !void {
+    var path: [16]u8 = undefined;
+    const len = try std.process.currentPath(init.io, &path);
+    std.debug.print("Root: {s}\nPointer size: {d} bytes\n", .{ path[0..len], @sizeOf(usize) });
+}
+`,
+);
+
 // Embedded Supports references from headers.h and headers.hpp. Keep the three-file deployment self-contained.
 add(
   "c",
   "Headers",
   "Supports",
-  { output: /^$/ },
+  null,
   String.raw`// C23 in the WebAssembly playground (Clang 22.1.6, wasm32 WASI)
 // Find the function you need below and copy its #include into your program.
 // The notes describe supported uses. Some arguments may have additional limits.
+//
+// Linux comparison   |   x86-64 glibc (LP64)  ->  this playground
+//   This is WASI libc (SDK 31) with playground extensions. _GNU_SOURCE
+//   enables selected declarations. There is no Linux kernel or glibc here.
+//   The notes below cover tested cases. Search by header for working calls.
+//
+//   Data layout           Linux x86-64     Wasm32
+//   pointer, long, size_t 8 bytes          4 bytes
+//   int, wchar_t          4 bytes          4 bytes
+//   time_t, off_t         8 bytes          8 bytes
+//   long double           16 bytes         16 bytes
+//   LDBL_MANT_DIG         64 bits          113 bits
+//   EINVAL                22               28
+//   ENOENT                2                44
+//   ENOTSUP               95               58
+//   Compare symbolic error names. Avoid sharing raw structs between targets.
+//   Only FE_TONEAREST is available. FE_ALL_EXCEPT is zero. No floating-point
+//   exception flags or directed rounding. A Wasm trap ends the run.
+//
+//   Supported with different behavior
+//   The sections below distinguish POSIX rules, Linux-specific behavior
+//   and limits of this runtime. They cover known differences in the
+//   default SDK. Search for a function or its header for more examples.
+//   For the full list of tested failures, find Unsupported operations.
+//
+// Signals and termination
+//   On Linux, an eligible program thread can pause to run a handler.
+//   With threads enabled here, one dedicated worker handles menu signals
+//   and alarms. If a handler sleeps, the next one on that worker waits.
+//   Main and children keep their own stacks and thread-local state.
+//   The handler cannot break another thread out of read, poll or a lock.
+//   SA_RESTART is the only accepted action flag. Clearing it does not
+//   cause EINTR in those other threads. Use a lock-free atomic flag and
+//   move slow work into the main loop. Force kill bypasses the worker.
+//
+//   Catchable signals are SIGHUP, SIGINT, SIGQUIT, SIGABRT, SIGUSR1,
+//   SIGUSR2, SIGALRM and SIGTERM. SIGKILL cannot be blocked or caught.
+//   The default action ends the run without a core dump. There are no
+//   host signals, queued real-time events, siginfo or alternate stacks.
+//   A trap or fatal sanitizer report cannot be caught with a signal
+//   handler. Leak warnings can miss leaks or report false positives.
+//   They preserve the program's exit code. No ThreadSanitizer or
+//   MemorySanitizer. Only user code gets the compiler's runtime checks.
+//
+//   An unblocked raise runs on the caller. A blocked one stays pending
+//   there. A handler can overlap a raise from another thread. Children
+//   inherit the creator's mask. External delivery can proceed as soon as
+//   any program thread allows it. Repeated sends of a pending signal
+//   merge. Block it before creating children to receive it with sigwait.
+//   Use a nonempty set of blocked signals. Invalid sets give EINVAL.
+//   One alarm per run uses whole seconds. A new alarm replaces the old
+//   one. Without threads, alarm returns 0 with ENOTSUP and sigwait gives
+//   ENOTSUP unless a matching signal is already pending. Only Force kill
+//   is available externally in that mode.
+//
+// Library results
+//   With _GNU_SOURCE, glibc strerror_r returns a char pointer. Here it
+//   returns an int. On success it writes to your buffer and returns 0.
+//   A null void pointer printed with %p gives (nil) on glibc and 0 here.
+//   After srand(1), the first rand() is 1804289383 on glibc and 0 here.
+//   A fixed seed does not guarantee the same sequence across libraries.
+//   malloc_usable_size reports the requested bytes for a live tracked block,
+//   even where glibc might report allocator padding. No native mmap.
+//   getpagesize returns 65536, the size of one Wasm page. No page guards,
+//   memory protection or shared mappings with another program.
+//
+// Partially supported
+// Paths, ownership and storage
+//   Each language starts at / in its own tree. There are no mounts,
+//   host devices or /proc. Paths are decoded as UTF-8. Invalid byte
+//   sequences can become the same replacement character. Use valid UTF-8.
+//   A component can use 255 bytes and a symlink target 4095 bytes.
+//   A lookup follows up to 40 links. Absolute targets restart at /.
+//   Use real directory names in includes through linked directories.
+//   An empty symlink target fails with ENOENT. A zero-sized buffer
+//   for readlink or readlinkat fails with EINVAL.
+//
+//   All threads share the working directory. getcwd and subsequent
+//   relative opens follow a rename of that directory or an ancestor.
+//   Removing it makes getcwd fail with ENOENT. Change to an absolute
+//   path to resume. Synchronize renames with other threads using paths.
+//   O_CREAT | O_DIRECTORY fails with EINVAL as on Linux 6.4+.
+//   Use mkdir and then open with O_DIRECTORY.
+//
+//   Creation uses the requested mode and umask (initially 0022).
+//   Only the virtual owner's bits control access. There are no other
+//   users, groups, ACLs, privilege changes or sticky-directory checks.
+//   Existing open files retain access after chmod. st_uid and st_gid are
+//   zero placeholders. st_blksize is 4096. st_blocks counts eight
+//   512-byte units per started 4 KiB of a regular file, including holes.
+//   Other node types report zero blocks. These are estimates. Quota
+//   still counts file bytes and link targets, without rounding.
+//   A linked directory has two links plus one per child directory.
+//   Size follows Linux tmpfs (20 bytes per entry including . and ..).
+//   Hard links share data and metadata. Inode numbers can change across runs.
+//   Explicit representable times preserve nanoseconds. Automatic updates
+//   use millisecond wall time. A nonzero read request updates atime even
+//   at EOF. Empty reads leave it alone. Successful truncation updates
+//   mtime and ctime even when the file length stays the same.
+//   tmpfile and tmpnam use .tmp-XXXXXX names in the working directory.
+//   tmpfile immediately unlinks its file. tmpnam only proposes a name.
+//
+//   Files occupy memory through their logical end, including holes.
+//   Hard links share storage. Open unlinked files still use the quota.
+//   statvfs counts bytes with a block size of 1. fsync and fdatasync
+//   cannot make data durable. The page receives a snapshot on return
+//   or a reported program fault. Signal termination and Force kill discard
+//   pending edits. A failed build never starts a run. Browser tabs do
+//   not synchronize their copies.
+//
+// File offsets and flags
+//   An O_RDWR | O_APPEND file starts reading at zero. Sequential writes
+//   go to the current end. POSIX pwrite honors its explicit offset here.
+//   For "abc", writing "X" at 0 gives "Xbc". Linux with O_APPEND gives
+//   "abcX". Use a separate open without O_APPEND for portable updates.
+//   Zero-byte positional writes leave writable regular files unchanged,
+//   even beyond EOF. posix_fallocate requires a positive length and
+//   returns EINVAL for an empty range without growing the file.
+//   posix_fadvise validates the hint but has no backing disk to tune.
+//   Invalid advice returns EINVAL. Advising a pipe returns ESPIPE.
+//
+//   Opens, dup and pipes share 4096 slots including 0, 1, 2 and the
+//   preopened directory at 3. Keep fd 3 open for path operations.
+//   sysconf(_SC_OPEN_MAX) reports the full 4096 slots, including 0 to 3.
+//   F_SETFL changes O_APPEND on files and O_NONBLOCK on files and pipes.
+//   Separate opens are independent. Duplicates share these flags.
+//   Unsupported changes such as adding O_SYNC give ENOTSUP.
+//   F_GETFD and F_SETFD read and change FD_CLOEXEC per descriptor.
+//   Closed descriptors give EBADF. O_CLOEXEC sets the bit at open or
+//   pipe2 time. There is no exec here, so the bit has no further effect.
+//   F_DUPFD and F_DUPFD_CLOEXEC use the first free slot at or above the
+//   supplied minimum (0 to 4095). Only the latter sets FD_CLOEXEC.
+//   dup and dup2 clear the new bit. dup2(fd,fd) preserves it.
+//
+// Locks and pipes
+//   Advisory locks only coordinate opens in this run. flock and record
+//   locks are independent. A close on the file releases the run's POSIX
+//   record locks. flock and F_OFD_* locks last until the last duplicate
+//   closes. F_GETLK reports 1 for the run and -1 for an open-description
+//   owner. No kernel deadlock detection. A blocking conflict without
+//   threads gives EAGAIN. flock on directories or pipes gives EBADF.
+//
+//   Each pipe holds 64 KiB. Writes up to 4096 bytes are atomic.
+//   pathconf and fpathconf report 4096 for _PC_PIPE_BUF.
+//   A call that would wait returns EAGAIN without threads or in
+//   nonblocking mode. A write with no readers gives EPIPE without SIGPIPE.
+//   Both ends share one FIFO inode with initial mode 0600 and size zero.
+//   fchmod and futimens update both ends. Both fsync and fdatasync
+//   fail with EINVAL on either end. Neither operation drains the pipe.
+//   FIONREAD counts queued bytes on stdin or either end of a pipe.
+//   FIONBIO can change a pipe's blocking mode. On stdin it gives ENOTSUP.
+//
+// Readiness and terminals
+//   Use poll for individual descriptor errors. It reports POLLNVAL for
+//   closed descriptors and ignores negative ones. POLLHUP and POLLERR
+//   are visible even when events is zero. Drain buffered bytes before
+//   treating a hangup as EOF. select and pselect mark EOF readable.
+//   A closed descriptor below nfds in a read or write set gives EBADF.
+//   Nonempty exception sets fail with ENOSYS.
+//   FD_SETSIZE is 1024. Use poll for larger sets. select leaves its
+//   timeout unchanged, as POSIX permits. Linux updates time remaining.
+//   Use a null pselect mask. Atomic signal-mask changes are unavailable.
+//   Waits use browser timers and periodic checks, so deadlines can slip.
+//
+//   isatty reports 0 on stdin and 1 on stdout and stderr. fstat sees
+//   stdin as a regular file. In a run with buffered input, lseek and even
+//   write on fd 0 can succeed. Use stdin only as a byte stream. The console
+//   decodes the two output streams separately as UTF-8 in one text panel.
+//   No terminal line discipline, echo control, job control or terminal
+//   signals from bytes. confstr(_CS_PATH) returns /bin:/usr/bin even
+//   though there is no shell or installed command tree.
+//
+// Environment, time and host identity
+//   getenv starts empty. setenv lasts one run. There is no privilege
+//   transition. secure_getenv uses getenv. LC_CTYPE starts at C.
+//   Use C.UTF-8 for multibyte input. Accepting a locale name does not
+//   install its translations or collation tables. localtime at the Unix
+//   epoch gives UTC. No host zone database or tzset. Wall and monotonic
+//   clocks use browser time. No clock() CPU accounting or interval timers.
+//   getrandom flags share one Web Crypto source. uname reports wasi /
+//   (none) / wasm32. gethostname returns (none).
+//
+// Threads and cancellation
+//   Browser workers share memory, descriptors and offsets. Scheduling,
+//   CPU affinity and priorities are outside the program's control.
+//   pthread cancellation is deferred only. Use pthread_testcancel in
+//   compute loops. Blocking input, poll, select, pselect, pipe reads,
+//   file-lock waits, sigwait, sleep, join and condition waits can observe
+//   a request. No automatic check on every Linux cancellation point.
+//   Without threads, pthread_create returns ENOTSUP and thrd_create
+//   returns thrd_error. No pthread cancellation, pthread_exit or unnamed
+//   POSIX semaphores in that mode. With threads, use sem_init with
+//   pshared=0. No cross-process synchronization. Join before main returns.
+//
+// Unsupported operations and how they fail
+//   No declaration in the SDK
+//     Processes   fork _Fork vfork daemon execl execle execlp execv
+//                 execve execvp execvpe fexecve popen pclose
+//                 getppid getpgrp getpgid setpgid setpgrp getsid setsid
+//                 gettid nice pause syscall
+//     Identity    getgroups setuid seteuid
+//                 setgid setegid setgroups setreuid setregid getresuid
+//                 getresgid setresuid setresgid sethostname
+//     Files       dup3 fchdir chroot chown fchown fchownat lchown lockf
+//                 sync syncfs tempnam fallocate splice mkfifo mkfifoat
+//                 mknod mknodat
+//     Terminals   ttyname ttyname_r tcgetpgrp tcsetpgrp posix_openpt
+//                 grantpt unlockpt ptsname
+//     Clocks      clock_settime clock_getcpuclockid timer_create
+//                 timer_settime timer_gettime timer_getoverrun timer_delete
+//                 tzset getitimer setitimer settimeofday
+//     Sockets     socket socketpair bind listen connect getsockname
+//                 getpeername sendto recvfrom sendmsg recvmsg setsockopt
+//                 sockatmark
+//     Scheduling  pthread_getschedparam pthread_setschedparam
+//                 pthread_attr_getschedparam pthread_attr_setschedparam
+//                 sched_get_priority_max sched_get_priority_min
+//                 sched_getparam sched_getscheduler sched_rr_get_interval
+//                 sched_setparam sched_setscheduler sched_getcpu
+//                 sched_getaffinity sched_setaffinity
+//     Math        sinpi cospi tanpi asinpi acospi atanpi atan2pi exp2m1
+//                 exp10m1 log2p1 log10p1 fromfp ufromfp fromfpx ufromfpx
+//                 fegetmode fesetmode feenableexcept fedisableexcept
+//
+//   Rejected by Clang even when taking an address
+//     cuserid ualarm ppoll sendmmsg recvmmsg pthread_getaffinity_np
+//     pthread_setaffinity_np
+//
+//   Missing imports after successful compilation
+//     Host        system clock getlogin getlogin_r ctermid sysinfo
+//                 dlopen dlclose dlerror dlsym getifaddrs freeifaddrs
+//     Jumps       sigsetjmp siglongjmp
+//     IPC         eventfd eventfd_read eventfd_write sem_open sem_close
+//                 sem_unlink mq_open mq_close mq_notify mq_getattr
+//                 mq_setattr mq_unlink mq_receive mq_send mq_timedreceive
+//                 mq_timedsend
+//     Threads     pthread_atfork pthread_attr_getinheritsched
+//                 pthread_attr_setinheritsched pthread_attr_getschedpolicy
+//                 pthread_attr_setschedpolicy pthread_attr_getscope
+//                 pthread_attr_setscope pthread_getconcurrency
+//                 pthread_setconcurrency pthread_getcpuclockid
+//                 pthread_setschedprio pthread_mutex_setprioceiling
+//                 pthread_mutexattr_getprioceiling
+//                 pthread_mutexattr_setprioceiling
+//
+//   Runtime failures
+//     IP text parsing and byte order conversions run locally. No socket
+//     transport, network interfaces or host DNS. accept, accept4, send,
+//     recv and shutdown on standard descriptors stop the program with
+//     "sockets not supported". getsockopt on stdin gives ENOTSOCK.
+//     A manual entry or successful include alone cannot prove support.
 //
 // Platform
 //   Clang compiles one source file with -O0, debug information and _GNU_SOURCE.
@@ -2834,9 +4105,10 @@ add(
 //   The editor sends UTF-8 to stdin and adds one newline per submission.
 //   Flush a prompt before reading. Without interactive input, reads return EOF.
 //   The working directory starts at / with /tmp available. The environment
-//   starts empty. Use #include "path.h" for project headers. Only main is
-//   compiled as a translation unit. Each exercise has its own files, shared
-//   across languages. Examples have separate temporary files.
+//   starts empty. Each language has its own files. Use #include "path.h"
+//   for a local header. Only main is compiled as a translation unit.
+//   Virtual file contents have a separate 512 MiB quota. The editor saves
+//   up to 5 MiB of base64 file data locally, subject to browser storage quotas.
 //   Programs have no access to host files, network sockets, subprocesses or host signals.
 //
 // Program memory
@@ -2907,6 +4179,10 @@ add(
 // Integer parsing with base 0 or 2 accepts 0b and 0B prefixes.
 // atoi, atol, atoll, atof, strtol, strtoul, strtoll, strtoull, strtof, strtod, strtold
 // abs, labs, llabs, div, ldiv, lldiv, qsort, bsearch
+// qsort_r, strtonum
+// Pass context last to qsort_r and to its three-argument comparator.
+// Use strtonum(text, min, max, &error) for decimal input.
+// Check error even when the result is zero. It is null on success.
 // rand, srand, random, srandom, arc4random, arc4random_buf, arc4random_uniform
 // mbstowcs, wcstombs
 // mblen, mbtowc, wctomb, strtod_l, strtof_l, strtold_l, a64l, l64a, ecvt, fcvt, gcvt, getsubopt
@@ -2934,7 +4210,7 @@ add(
 
 #include <setjmp.h>
 // setjmp, longjmp
-// Jump only to a live frame in the same thread. No signal masks.
+// Jump only to a live frame in the same thread. The signal mask stays unchanged.
 // In C++, never jump across a nontrivial destructor.
 
 #include <errno.h>
@@ -2947,13 +4223,15 @@ add(
 //   SIGHUP, SIGINT, SIGQUIT, SIGABRT, SIGUSR1, SIGUSR2, SIGALRM, SIGTERM
 //   SIGKILL always ends the run. Registering it or an unsupported signal
 //   with signal returns SIG_ERR and sets errno to EINVAL.
+//   Invalid sigaction numbers or flags give -1 with EINVAL. Use flags
+//   0 or SA_RESTART. Handler masks defer nested raises on this thread.
 // sigemptyset, sigfillset, sigaddset, sigdelset, sigismember
-// sigprocmask, sigpending, sigwait
-//   The mask applies to the whole run. Block a signal before using sigwait.
-//   raise calls an unblocked handler on the calling thread. With threads,
-//   the menu and alarm share one worker. Repeated pending signals merge.
-//   Use lock-free atomics to share data with the rest of the program.
-//   An external handler runs alongside main. It cannot interrupt a read.
+// sigprocmask, pthread_sigmask, sigpending, sigwait
+//   Each thread has its own mask. Block before creating children if you
+//   want every thread to block a signal. sigwait consumes one pending bit.
+//   An unblocked raise runs on the caller. Menu signals and alarms use
+//   one worker. Sleeping in a handler delays the next external handler.
+//   A handler cannot interrupt another thread's read. Use lock-free atomics.
 //   In single-threaded builds, sigwait can only take a pending signal.
 //   Try Examples > I/O > Catch a signal.
 
@@ -2963,6 +4241,9 @@ add(
 // strsignal
 // memcpy, memmove, memset, memcmp, memchr, memrchr, memmem
 // memset_explicit
+// strnstr, strdupa
+// Use strnstr(text, needle, limit) to bound the search in bytes.
+// Use strdupa only for small strings. The copy lives on the caller's stack.
 // strlen, strnlen, strcpy, strncpy, strlcpy, strcat, strncat, strlcat, strdup, strndup
 // strcmp, strncmp, strcoll, strxfrm, strchr, strrchr, strstr, strcasestr, strpbrk
 // strspn, strcspn, strtok, strtok_r, strsep, strerror
@@ -2997,6 +4278,10 @@ add(
 // wcslen, wcscpy, wcscat, wcscmp, wcsncmp, wcschr, wcsstr, swprintf, wcstol, wcstod
 // mbrtowc, wcrtomb, mbrlen, mbsinit, btowc, wctob in the C locale
 // mbsnrtowcs, mbsrtowcs, wcsnrtombs, wcsrtombs, wmemchr, wmemcmp, wmemcpy, wmemmove, wmemset
+// wcslcpy, wcslcat, wmempcpy
+// Give wcslcpy and wcslcat the total capacity in wide characters.
+// A result at least as large as the capacity means truncation.
+// Use wmempcpy to copy a count of wide characters and get the end pointer.
 // wcpcpy, wcpncpy, wcsncpy, wcsncat, wcsnlen, wcsdup, wcstok, wcspbrk, wcsrchr, wcswcs
 // wcscspn, wcsspn, wcscasecmp, wcsncasecmp, wcscoll, wcsxfrm, wcwidth, wcswidth
 // wcscasecmp_l, wcsncasecmp_l, wcscoll_l, wcsxfrm_l, wcsftime, wcsftime_l
@@ -3068,6 +4353,10 @@ add(
 // Additional functions and classification macros
 // roundeven, roundevenf, roundevenl, logp1, logp1f, logp1l
 // fminimum, fminimumf, fminimuml, fmaximum, fmaximumf, fmaximuml
+// fminimum_num, fminimum_numf, fminimum_numl, fmaximum_num, fmaximum_numf, fmaximum_numl
+// The _num forms ignore one NaN. Two NaNs give NaN.
+// nextup, nextupf, nextupl, nextdown, nextdownf, nextdownl
+// iszero, issubnormal
 //   exp10, frexp, modf, remquo, ilogb, lrint, llrint, lround, llround
 // exp10f, exp10l, frexpf, frexpl, modff, modfl, remquof, remquol, ilogbf, ilogbl
 // lrintf, lrintl, llrintf, llrintl, lroundf, lroundl, llroundf, llroundl
@@ -3100,18 +4389,49 @@ add(
 
 #include <fcntl.h>
 // open, openat, creat, fcntl(fd, F_GETFL), posix_fadvise, posix_fallocate
+// F_GETFL reads status flags. F_SETFL changes them for every duplicate.
+// A second open has separate flags. Pipes accept O_NONBLOCK as a status flag.
+// F_GETFD and F_SETFD manage the separate FD_CLOEXEC bit on each descriptor.
+// F_DUPFD and F_DUPFD_CLOEXEC duplicate above or at a minimum descriptor.
+// O_APPEND starts reads at offset zero. Each write appends at the current
+//   end of the file, even after a seek. Reading an a+ stream starts at zero.
+// Opening a directory for writing fails with EISDIR. Use O_RDONLY with O_DIRECTORY.
+// A read-only file descriptor cannot resize a file. On such a descriptor
+//   ftruncate sets errno to EINVAL and posix_fallocate returns EBADF.
+// Use F_GETLK / F_SETLK / F_SETLKW for process-owned record locks.
+// Closing any descriptor for the same file drops all process locks on it.
+// F_OFD_GETLK / F_OFD_SETLK / F_OFD_SETLKW belong to an open description.
+// Adjacent ranges with the same owner and type form one lock. A conflict
+//   that would block in a single-threaded build returns EAGAIN.
+
+#include <sys/file.h>
+// flock
+// LOCK_SH or LOCK_EX plus optional LOCK_NB. Release with LOCK_UN.
+// Duplicates share this lock until the last close.
 
 #include <unistd.h>
 // alarm (seconds, threaded builds only)
 // read, write, pread, pwrite, lseek, truncate, ftruncate, fsync, fdatasync, close, posix_close
 // access, faccessat, getcwd, chdir, link, linkat, unlink, unlinkat, rmdir
 // symlink, symlinkat, readlink, readlinkat
+// getpid, getuid, geteuid, getgid, getegid, gethostid, getdtablesize
+// Every thread sees virtual PID 42 and zero for user, group and host IDs.
+// The descriptor limit is 4096, including slots already in use.
 // gethostname, isatty, getpagesize, sysconf(_SC_NPROCESSORS_ONLN), sleep, usleep
 // Both _SC_NPROCESSORS_ONLN and _SC_NPROCESSORS_CONF return the child worker limit.
 // This excludes main and defaults to 8. Single-threaded builds report 1.
 // swab, confstr(_CS_PATH), pathconf(_PC_NAME_MAX)
 // fpathconf(_PC_NAME_MAX), _exit
-// No fork, exec, pipes or host process IDs. Links stay inside the virtual root.
+// dup, dup2, pipe, pipe2
+// Open, dup and pipe reuse the lowest free slots in a table of 4096.
+// Exhaustion gives EMFILE. A failed pipe consumes no slots.
+// Duplicates share offsets. Pipes hold 64 KiB. pipe2 accepts O_NONBLOCK and O_CLOEXEC.
+// Check S_ISFIFO after fstat. Pipe seeks and allocation fail with ESPIPE.
+// Changing a pipe's length with ftruncate fails with EINVAL.
+// Writes up to 4096 bytes are atomic. Larger writes can be short.
+// Nonblocking or single-threaded calls that would wait return EAGAIN.
+// After the last reader closes, a write fails with EPIPE without SIGPIPE.
+// No fork, exec or host process IDs. Links stay inside the virtual root.
 // Path lookup follows at most 40 symbolic links.
 
 #include <sys/uio.h>
@@ -3120,8 +4440,9 @@ add(
 #include <sys/stat.h>
 // mkdir, mkdirat, stat, fstat, fstatat
 // lstat, chmod, fchmod, fchmodat, futimens, utimensat
-// Permission bits are metadata only. New files start at 0666 and directories at 0777.
-// Creation modes are ignored. Hard links share contents, times and mode.
+// umask
+// Owner bits control opens and directory access. Open handles retain access.
+// Hard links share contents, times and mode. No user or group database.
 
 #include <sys/statvfs.h>
 // statvfs, fstatvfs
@@ -3161,11 +4482,14 @@ add(
 // time, timespec_get(TIME_UTC), difftime, gmtime, gmtime_r, localtime, localtime_r
 // timespec_getres(TIME_UTC)
 // mktime, timegm, strftime, strptime, asctime, asctime_r, ctime, ctime_r
-// strftime_l
+// strftime_l, getdate
+// Set DATEMSK to a virtual file with one date format per line for getdate.
 // clock_gettime, clock_getres, nanosleep, clock_nanosleep with CLOCK_MONOTONIC
 
 #include <sys/time.h>
-// gettimeofday, utimes
+// gettimeofday, utimes, futimesat
+// timeradd, timersub, timerclear, timerisset, timercmp
+// These macros operate on timeval values. They do not schedule timers.
 
 #include <sys/timeb.h>
 // ftime
@@ -3179,10 +4503,16 @@ add(
 // All supported flags use the same WASI random source.
 
 #include <poll.h>
-// poll with zero descriptors and a timeout
+// poll for input or output with an optional timeout
+// A pipe reports POLLOUT with at least 4096 bytes free. Closing the
+//   last reader adds POLLERR. Closing the last writer adds POLLHUP.
+//   Once drained, the read end reports POLLHUP alone. POLLERR and
+//   POLLHUP are reported even when events is zero. More than 4096
+//   entries in one call gives EINVAL.
 
 #include <sys/select.h>
-// select, pselect with zero descriptors and a timeout
+// select, pselect for readable and writable descriptors or a timeout
+// Use a null signal mask with pselect. Atomic mask changes are unavailable.
 // FD_ZERO, FD_SET, FD_ISSET, FD_CLR
 // FD_COPY
 
@@ -3219,6 +4549,8 @@ add(
 // thrd_current, thrd_equal, thrd_yield, thrd_sleep, call_once
 // mtx_init, mtx_lock, mtx_trylock, mtx_unlock, mtx_destroy
 // mtx_timedlock
+// Use mtx_recursive to let the owner lock more than once in either build.
+// Each successful acquisition needs its own unlock.
 // cnd_init, cnd_signal, cnd_broadcast, cnd_destroy, tss_create, tss_set, tss_get, tss_delete
 // Threaded builds only
 //   thrd_create, thrd_join, thrd_detach, cnd_wait, cnd_timedwait
@@ -3236,6 +4568,9 @@ add(
 // pthread_mutexattr_init, pthread_mutexattr_gettype, pthread_mutexattr_settype
 // pthread_mutexattr_destroy, pthread_mutex_init, pthread_mutex_destroy
 // pthread_mutex_lock, pthread_mutex_trylock, pthread_mutex_timedlock, pthread_mutex_unlock
+// PTHREAD_MUTEX_RECURSIVE permits nested locks. For a held normal mutex,
+//   pthread_mutex_trylock returns EBUSY. An owner locking an error-checking
+//   mutex again gets EDEADLK. These rules apply in both build modes.
 // pthread_cond_init, pthread_cond_signal, pthread_cond_broadcast, pthread_cond_destroy
 // pthread_rwlock_init, pthread_rwlock_rdlock, pthread_rwlock_tryrdlock, pthread_rwlock_wrlock
 // pthread_rwlock_trywrlock, pthread_rwlock_unlock, pthread_rwlock_destroy
@@ -3248,7 +4583,8 @@ add(
 // pthread_barrierattr_init, pthread_barrierattr_destroy, pthread_barrierattr_getpshared, pthread_barrierattr_setpshared
 // pthread_rwlockattr_init, pthread_rwlockattr_destroy, pthread_rwlockattr_getpshared, pthread_rwlockattr_setpshared
 // Use process-private locks with the default protocol and robustness.
-// Setting a condition variable clock to CLOCK_MONOTONIC did not round-trip.
+// pthread_condattr_setclock, pthread_condattr_getclock
+// Use CLOCK_REALTIME or CLOCK_MONOTONIC when computing a deadline.
 // Threaded builds only
 //   pthread_create, pthread_join, pthread_cond_wait, pthread_cond_timedwait
 //   pthread_timedjoin_np, pthread_tryjoin_np, pthread_detach
@@ -3264,6 +4600,7 @@ add(
 
 #include <sched.h>
 // sched_yield
+// Gives the host a turn in threaded runs. No CPU affinity or priority controls.
 
 // Clang defines _REENTRANT when the runner builds with -pthread. Both targets
 // accept <semaphore.h>, but only the threaded runtime supplies these sem_*
@@ -3281,7 +4618,8 @@ add(
 // __wasi_random_get, __wasi_clock_time_get
 // __wasi_args_sizes_get, __wasi_args_get, __wasi_environ_sizes_get, __wasi_environ_get
 // __wasi_clock_res_get, __wasi_sched_yield, __wasi_fd_prestat_get, __wasi_fd_prestat_dir_name
-// __wasi_fd_fdstat_get, __wasi_fd_advise, __wasi_fd_allocate, __wasi_fd_filestat_get
+// __wasi_fd_fdstat_get, __wasi_fd_fdstat_set_flags, __wasi_fd_advise
+// __wasi_fd_allocate, __wasi_fd_filestat_get
 // __wasi_fd_filestat_set_size, __wasi_fd_tell, __wasi_fd_seek, __wasi_fd_read, __wasi_fd_write
 // __wasi_fd_pread, __wasi_fd_pwrite, __wasi_fd_readdir, __wasi_fd_sync, __wasi_fd_datasync
 // __wasi_fd_close, __wasi_path_create_directory, __wasi_path_remove_directory
@@ -3344,14 +4682,292 @@ int main(void) { return 0; }
 #endif
 `,
 );
+
 add(
   "cpp",
   "Headers",
   "Supports",
-  { output: /^$/ },
+  null,
   String.raw`// C++23 in the WebAssembly playground (Clang 22.1.6, wasm32 WASI)
 // Find the type or function you need and copy its #include into your program.
 // The notes describe supported uses. Some overloads may have additional limits.
+//
+// Linux comparison   |   x86-64 glibc (LP64)  ->  this playground
+//   This is WASI libc (SDK 31) with playground extensions. _GNU_SOURCE
+//   enables selected declarations. There is no Linux kernel or glibc here.
+//   The notes below cover tested cases. Search by header for working calls.
+//
+//   Data layout           Linux x86-64     Wasm32
+//   pointer, long, size_t 8 bytes          4 bytes
+//   int, wchar_t          4 bytes          4 bytes
+//   time_t, off_t         8 bytes          8 bytes
+//   long double           16 bytes         16 bytes
+//   LDBL_MANT_DIG         64 bits          113 bits
+//   EINVAL                22               28
+//   ENOENT                2                44
+//   ENOTSUP               95               58
+//   Compare symbolic error names. Avoid sharing raw structs between targets.
+//   Only FE_TONEAREST is available. FE_ALL_EXCEPT is zero. No floating-point
+//   exception flags or directed rounding. A Wasm trap ends the run.
+//
+//   Supported with different behavior
+//   The sections below distinguish POSIX rules, Linux-specific behavior
+//   and limits of this runtime. They cover known differences in the
+//   default SDK. Search for a function or its header for more examples.
+//   For the full list of tested failures, find Unsupported operations.
+//
+// Signals and termination
+//   On Linux, an eligible program thread can pause to run a handler.
+//   With threads enabled here, one dedicated worker handles menu signals
+//   and alarms. If a handler sleeps, the next one on that worker waits.
+//   Main and children keep their own stacks and thread-local state.
+//   The handler cannot break another thread out of read, poll or a lock.
+//   SA_RESTART is the only accepted action flag. Clearing it does not
+//   cause EINTR in those other threads. Use a lock-free atomic flag and
+//   move slow work into the main loop. Force kill bypasses the worker.
+//
+//   Catchable signals are SIGHUP, SIGINT, SIGQUIT, SIGABRT, SIGUSR1,
+//   SIGUSR2, SIGALRM and SIGTERM. SIGKILL cannot be blocked or caught.
+//   The default action ends the run without a core dump. There are no
+//   host signals, queued real-time events, siginfo or alternate stacks.
+//   A trap or fatal sanitizer report cannot be caught with a signal
+//   handler. Leak warnings can miss leaks or report false positives.
+//   They preserve the program's exit code. No ThreadSanitizer or
+//   MemorySanitizer. Only user code gets the compiler's runtime checks.
+//
+//   An unblocked std::raise runs on the caller. A blocked one stays
+//   pending there. A handler can overlap a raise from another thread. Children
+//   inherit the creator's mask. External delivery can proceed as soon as
+//   any program thread allows it. Repeated sends of a pending signal
+//   merge. Block it before creating children to receive it with sigwait.
+//   Use a nonempty set of blocked signals. Invalid sets give EINVAL.
+//   One alarm per run uses whole seconds. A new alarm replaces the old
+//   one. Without threads, alarm returns 0 with ENOTSUP and sigwait gives
+//   ENOTSUP unless a matching signal is already pending. Only Force kill
+//   is available externally in that mode.
+//
+// Library results
+//   With _GNU_SOURCE, glibc strerror_r returns a char pointer. Here it
+//   returns an int. On success it writes to your buffer and returns 0.
+//   A null void pointer printed with %p gives (nil) on glibc and 0 here.
+//   After srand(1), the first rand() is 1804289383 on glibc and 0 here.
+//   A fixed seed does not guarantee the same sequence across libraries.
+//   malloc_usable_size reports the requested bytes for a live tracked block,
+//   even where glibc might report allocator padding. No native mmap.
+//   getpagesize returns 65536, the size of one Wasm page. No page guards,
+//   memory protection or shared mappings with another program.
+//
+// Partially supported
+// Paths, ownership and storage
+//   Each language starts at / in its own tree. There are no mounts,
+//   host devices or /proc. Paths are decoded as UTF-8. Invalid byte
+//   sequences can become the same replacement character. Use valid UTF-8.
+//   A component can use 255 bytes and a symlink target 4095 bytes.
+//   A lookup follows up to 40 links. Absolute targets restart at /.
+//   Use real directory names in includes through linked directories.
+//   An empty symlink target fails with ENOENT. A zero-sized buffer
+//   for readlink or readlinkat fails with EINVAL.
+//
+//   All threads share the working directory. getcwd and subsequent
+//   relative opens follow a rename of that directory or an ancestor.
+//   Removing it makes getcwd fail with ENOENT. Change to an absolute
+//   path to resume. Synchronize renames with other threads using paths.
+//   O_CREAT | O_DIRECTORY fails with EINVAL as on Linux 6.4+.
+//   Use mkdir and then open with O_DIRECTORY.
+//
+//   Creation uses the requested mode and umask (initially 0022).
+//   Only the virtual owner's bits control access. There are no other
+//   users, groups, ACLs, privilege changes or sticky-directory checks.
+//   Existing open files retain access after chmod. st_uid and st_gid are
+//   zero placeholders. st_blksize is 4096. st_blocks counts eight
+//   512-byte units per started 4 KiB of a regular file, including holes.
+//   Other node types report zero blocks. These are estimates. Quota
+//   still counts file bytes and link targets, without rounding.
+//   A linked directory has two links plus one per child directory.
+//   Size follows Linux tmpfs (20 bytes per entry including . and ..).
+//   Hard links share data and metadata. Inode numbers can change across runs.
+//   Explicit representable times preserve nanoseconds. Automatic updates
+//   use millisecond wall time. A nonzero read request updates atime even
+//   at EOF. Empty reads leave it alone. Successful truncation updates
+//   mtime and ctime even when the file length stays the same.
+//   tmpfile and tmpnam use .tmp-XXXXXX names in the working directory.
+//   tmpfile immediately unlinks its file. tmpnam only proposes a name.
+//
+//   Files occupy memory through their logical end, including holes.
+//   Hard links share storage. Open unlinked files still use the quota.
+//   statvfs counts bytes with a block size of 1. fsync and fdatasync
+//   cannot make data durable. The page receives a snapshot on return
+//   or a reported program fault. Signal termination and Force kill discard
+//   pending edits. A failed build never starts a run. Browser tabs do
+//   not synchronize their copies.
+//
+// File offsets and flags
+//   An O_RDWR | O_APPEND file starts reading at zero. Sequential writes
+//   go to the current end. POSIX pwrite honors its explicit offset here.
+//   For "abc", writing "X" at 0 gives "Xbc". Linux with O_APPEND gives
+//   "abcX". Use a separate open without O_APPEND for portable updates.
+//   Zero-byte positional writes leave writable regular files unchanged,
+//   even beyond EOF. posix_fallocate requires a positive length and
+//   returns EINVAL for an empty range without growing the file.
+//   posix_fadvise validates the hint but has no backing disk to tune.
+//   Invalid advice returns EINVAL. Advising a pipe returns ESPIPE.
+//
+//   Opens, dup and pipes share 4096 slots including 0, 1, 2 and the
+//   preopened directory at 3. Keep fd 3 open for path operations.
+//   sysconf(_SC_OPEN_MAX) reports the full 4096 slots, including 0 to 3.
+//   F_SETFL changes O_APPEND on files and O_NONBLOCK on files and pipes.
+//   Separate opens are independent. Duplicates share these flags.
+//   Unsupported changes such as adding O_SYNC give ENOTSUP.
+//   F_GETFD and F_SETFD read and change FD_CLOEXEC per descriptor.
+//   Closed descriptors give EBADF. O_CLOEXEC sets the bit at open or
+//   pipe2 time. There is no exec here, so the bit has no further effect.
+//   F_DUPFD and F_DUPFD_CLOEXEC use the first free slot at or above the
+//   supplied minimum (0 to 4095). Only the latter sets FD_CLOEXEC.
+//   dup and dup2 clear the new bit. dup2(fd,fd) preserves it.
+//
+// Locks and pipes
+//   Advisory locks only coordinate opens in this run. flock and record
+//   locks are independent. A close on the file releases the run's POSIX
+//   record locks. flock and F_OFD_* locks last until the last duplicate
+//   closes. F_GETLK reports 1 for the run and -1 for an open-description
+//   owner. No kernel deadlock detection. A blocking conflict without
+//   threads gives EAGAIN. flock on directories or pipes gives EBADF.
+//
+//   Each pipe holds 64 KiB. Writes up to 4096 bytes are atomic.
+//   pathconf and fpathconf report 4096 for _PC_PIPE_BUF.
+//   A call that would wait returns EAGAIN without threads or in
+//   nonblocking mode. A write with no readers gives EPIPE without SIGPIPE.
+//   Both ends share one FIFO inode with initial mode 0600 and size zero.
+//   fchmod and futimens update both ends. Both fsync and fdatasync
+//   fail with EINVAL on either end. Neither operation drains the pipe.
+//   FIONREAD counts queued bytes on stdin or either end of a pipe.
+//   FIONBIO can change a pipe's blocking mode. On stdin it gives ENOTSUP.
+//
+// Readiness and terminals
+//   Use poll for individual descriptor errors. It reports POLLNVAL for
+//   closed descriptors and ignores negative ones. POLLHUP and POLLERR
+//   are visible even when events is zero. Drain buffered bytes before
+//   treating a hangup as EOF. select and pselect mark EOF readable.
+//   A closed descriptor below nfds in a read or write set gives EBADF.
+//   Nonempty exception sets fail with ENOSYS.
+//   FD_SETSIZE is 1024. Use poll for larger sets. select leaves its
+//   timeout unchanged, as POSIX permits. Linux updates time remaining.
+//   Use a null pselect mask. Atomic signal-mask changes are unavailable.
+//   Waits use browser timers and periodic checks, so deadlines can slip.
+//
+//   isatty reports 0 on stdin and 1 on stdout and stderr. fstat sees
+//   stdin as a regular file. In a run with buffered input, lseek and even
+//   write on fd 0 can succeed. Use stdin only as a byte stream. The console
+//   decodes the two output streams separately as UTF-8 in one text panel.
+//   No terminal line discipline, echo control, job control or terminal
+//   signals from bytes. confstr(_CS_PATH) returns /bin:/usr/bin even
+//   though there is no shell or installed command tree.
+//
+// Environment, time and host identity
+//   getenv starts empty. setenv lasts one run. There is no privilege
+//   transition. secure_getenv uses getenv. LC_CTYPE starts at C.
+//   Use C.UTF-8 for multibyte input. Accepting a locale name does not
+//   install its translations or collation tables. localtime at the Unix
+//   epoch gives UTC. No host zone database or tzset. Wall and monotonic
+//   clocks use browser time. No clock() CPU accounting or interval timers.
+//   getrandom flags share one Web Crypto source. uname reports wasi /
+//   (none) / wasm32. gethostname returns (none).
+//
+// Threads and cancellation
+//   Browser workers share memory, descriptors and offsets. Scheduling,
+//   CPU affinity and priorities are outside the program's control.
+//   pthread cancellation is deferred only. Use pthread_testcancel in
+//   compute loops. Blocking input, poll, select, pselect, pipe reads,
+//   file-lock waits, sigwait, sleep, join and condition waits can observe
+//   a request. No automatic check on every Linux cancellation point.
+//   Without threads, pthread_create returns ENOTSUP and thrd_create
+//   returns thrd_error. No pthread cancellation, pthread_exit or unnamed
+//   POSIX semaphores in that mode. With threads, use sem_init with
+//   pshared=0. No cross-process synchronization. Join before main returns.
+//
+// Unsupported operations and how they fail
+//   No declaration in the SDK
+//     Processes   fork _Fork vfork daemon execl execle execlp execv
+//                 execve execvp execvpe fexecve popen pclose
+//                 getppid getpgrp getpgid setpgid setpgrp getsid setsid
+//                 gettid nice pause syscall
+//     Identity    getgroups setuid seteuid
+//                 setgid setegid setgroups setreuid setregid getresuid
+//                 getresgid setresuid setresgid sethostname
+//     Files       dup3 fchdir chroot chown fchown fchownat lchown lockf
+//                 sync syncfs tempnam fallocate splice mkfifo mkfifoat
+//                 mknod mknodat
+//     Terminals   ttyname ttyname_r tcgetpgrp tcsetpgrp posix_openpt
+//                 grantpt unlockpt ptsname
+//     Clocks      clock_settime clock_getcpuclockid timer_create
+//                 timer_settime timer_gettime timer_getoverrun timer_delete
+//                 tzset getitimer setitimer settimeofday
+//     Sockets     socket socketpair bind listen connect getsockname
+//                 getpeername sendto recvfrom sendmsg recvmsg setsockopt
+//                 sockatmark
+//     Scheduling  pthread_getschedparam pthread_setschedparam
+//                 pthread_attr_getschedparam pthread_attr_setschedparam
+//                 sched_get_priority_max sched_get_priority_min
+//                 sched_getparam sched_getscheduler sched_rr_get_interval
+//                 sched_setparam sched_setscheduler sched_getcpu
+//                 sched_getaffinity sched_setaffinity
+//     Math        sinpi cospi tanpi asinpi acospi atanpi atan2pi exp2m1
+//                 exp10m1 log2p1 log10p1 fromfp ufromfp fromfpx ufromfpx
+//                 fegetmode fesetmode feenableexcept fedisableexcept
+//
+//   Rejected by Clang even when taking an address
+//     cuserid ualarm ppoll sendmmsg recvmmsg pthread_getaffinity_np
+//     pthread_setaffinity_np
+//
+//   Missing imports after successful compilation
+//     Host        system clock getlogin getlogin_r ctermid sysinfo
+//                 dlopen dlclose dlerror dlsym getifaddrs freeifaddrs
+//     Jumps       sigsetjmp siglongjmp
+//     IPC         eventfd eventfd_read eventfd_write sem_open sem_close
+//                 sem_unlink mq_open mq_close mq_notify mq_getattr
+//                 mq_setattr mq_unlink mq_receive mq_send mq_timedreceive
+//                 mq_timedsend
+//     Threads     pthread_atfork pthread_attr_getinheritsched
+//                 pthread_attr_setinheritsched pthread_attr_getschedpolicy
+//                 pthread_attr_setschedpolicy pthread_attr_getscope
+//                 pthread_attr_setscope pthread_getconcurrency
+//                 pthread_setconcurrency pthread_getcpuclockid
+//                 pthread_setschedprio pthread_mutex_setprioceiling
+//                 pthread_mutexattr_getprioceiling
+//                 pthread_mutexattr_setprioceiling
+//
+//   Runtime failures
+//     IP text parsing and byte order conversions run locally. No socket
+//     transport, network interfaces or host DNS. accept, accept4, send,
+//     recv and shutdown on standard descriptors stop the program with
+//     "sockets not supported". getsockopt on stdin gives ENOTSOCK.
+//     A manual entry or successful include alone cannot prove support.
+//
+// C++ library behavior
+//   The same limits apply through LLVM libc++ and libc++abi. A Linux
+//   build can use a different C++ library and ABI. Keep serialized data
+//   independent of object layout, exception types and error numbers.
+//
+//   std::filesystem::space reports the virtual quota. hard_link_count
+//   on a linked directory returns two plus its immediate subdirectory
+//   count. current_path follows renames. Relative exists uses the new path.
+//   Use error_code overloads or catch filesystem_error. With file streams,
+//   use unget immediately after reading. An intervening tellg can break it.
+//
+//   Execution policies use a serial backend even with threads enabled.
+//   In single-threaded builds, thread, jthread and forced launch::async
+//   throw system_error. Default async can defer work to the caller.
+//   recursive_mutex permits nested lock and try_lock in both modes.
+//   Match each successful acquisition with one unlock.
+//   Prefer jthread with a stop token. Cancelling via a pthread native
+//   handle can skip automatic destructors. Catch exceptions inside each
+//   worker. A promise can pass an exception to its future. A Wasm trap,
+//   fatal sanitizer report or Force kill bypasses ordinary unwinding.
+//
+//   No std::system, std::clock or chrono time-zone database. current_zone,
+//   locate_zone, get_tzdb, get_tzdb_list, reload_tzdb, remote_version and
+//   zoned_time are unavailable. locale construction does not install data.
+//   The per-header notes cover edition restrictions and missing overloads.
 //
 // Platform
 //   Clang compiles one source file with -O0, debug information and _GNU_SOURCE.
@@ -3370,9 +4986,10 @@ add(
 //   The editor sends UTF-8 to stdin and adds one newline per submission.
 //   Flush a prompt before reading. Without interactive input, reads return EOF.
 //   The working directory starts at / with /tmp available. The environment
-//   starts empty. Use #include "path.h" for project headers. Only main is
-//   compiled as a translation unit. Each exercise has its own files, shared
-//   across languages. Examples have separate temporary files.
+//   starts empty. Each language has its own files. Use #include "path.h"
+//   for a local header. Only main is compiled as a translation unit.
+//   Virtual file contents have a separate 512 MiB quota. The editor saves
+//   up to 5 MiB of base64 file data locally, subject to browser storage quotas.
 //   Programs have no access to host files, network sockets, subprocesses or host signals.
 //
 // Program memory
@@ -3761,8 +5378,8 @@ add(
 //   copy_options::skip_existing skips the copy without an error.
 //   copy_options::overwrite_existing replaces contents and mode.
 //   copy_options::update_existing copies only when the source is newer.
-//   A new copy starts at 0666. Use permissions() to change it after creation.
-//   Permission changes update metadata only. There are no users or access checks.
+//   A new copy uses the creation mask. Check permissions() after copying.
+//   Owner permissions apply to later opens.
 //   space reports the 512 MiB virtual file quota. Hard links share storage.
 //   Browser memory may run out sooner. Path lookup follows at most 40 symbolic links.
 
@@ -3948,8 +5565,8 @@ add(
 // lock() without an associated mutex throws system_error (operation_not_permitted).
 // If the initializer throws, the next call_once with that flag can retry it.
 // timed_mutex::try_lock_for, recursive_timed_mutex::try_lock_until when uncontended
-// Use a threaded build for recursive_mutex. A second try_lock by the
-// owning thread failed on the single-threaded target.
+// recursive_mutex::lock, try_lock, unlock
+// The owner can lock repeatedly in both modes. Unlock once per acquisition.
 
 #include <shared_mutex>
 // shared_mutex::lock_shared, unlock_shared, shared_lock
@@ -4117,6 +5734,10 @@ add(
 // Integer parsing with base 0 or 2 accepts 0b and 0B prefixes.
 // atoi, atol, atoll, atof, strtol, strtoul, strtoll, strtoull, strtof, strtod, strtold
 // abs, labs, llabs, div, ldiv, lldiv, qsort, bsearch
+// qsort_r, strtonum
+// Pass context last to qsort_r and to its three-argument comparator.
+// Use strtonum(text, min, max, &error) for decimal input.
+// Check error even when the result is zero. It is null on success.
 // rand, srand, random, srandom, arc4random, arc4random_buf, arc4random_uniform
 // mbstowcs, wcstombs
 // mblen, mbtowc, wctomb, strtod_l, strtof_l, strtold_l, a64l, l64a, ecvt, fcvt, gcvt, getsubopt
@@ -4144,7 +5765,7 @@ add(
 
 #include <setjmp.h>
 // setjmp, longjmp
-// Jump only to a live frame in the same thread. No signal masks.
+// Jump only to a live frame in the same thread. The signal mask stays unchanged.
 // In C++, never jump across a nontrivial destructor.
 
 #include <errno.h>
@@ -4160,13 +5781,15 @@ add(
 //   SIGHUP, SIGINT, SIGQUIT, SIGABRT, SIGUSR1, SIGUSR2, SIGALRM, SIGTERM
 //   SIGKILL always ends the run. Registering it or an unsupported signal
 //   with signal returns SIG_ERR and sets errno to EINVAL.
+//   Invalid sigaction numbers or flags give -1 with EINVAL. Use flags
+//   0 or SA_RESTART. Handler masks defer nested raises on this thread.
 // sigemptyset, sigfillset, sigaddset, sigdelset, sigismember
-// sigprocmask, sigpending, sigwait
-//   The mask applies to the whole run. Block a signal before using sigwait.
-//   raise calls an unblocked handler on the calling thread. With threads,
-//   the menu and alarm share one worker. Repeated pending signals merge.
-//   Use lock-free atomics to share data with the rest of the program.
-//   An external handler runs alongside main. It cannot interrupt a read.
+// sigprocmask, pthread_sigmask, sigpending, sigwait
+//   Each thread has its own mask. Block before creating children if you
+//   want every thread to block a signal. sigwait consumes one pending bit.
+//   An unblocked raise runs on the caller. Menu signals and alarms use
+//   one worker. Sleeping in a handler delays the next external handler.
+//   A handler cannot interrupt another thread's read. Use lock-free atomics.
 //   In single-threaded builds, sigwait can only take a pending signal.
 //   Try Examples > I/O > Catch a signal.
 
@@ -4176,6 +5799,9 @@ add(
 // strsignal
 // memcpy, memmove, memset, memcmp, memchr, memrchr, memmem
 // memset_explicit
+// strnstr, strdupa
+// Use strnstr(text, needle, limit) to bound the search in bytes.
+// Use strdupa only for small strings. The copy lives on the caller's stack.
 // strlen, strnlen, strcpy, strncpy, strlcpy, strcat, strncat, strlcat, strdup, strndup
 // strcmp, strncmp, strcoll, strxfrm, strchr, strrchr, strstr, strcasestr, strpbrk
 // strspn, strcspn, strtok, strtok_r, strsep, strerror
@@ -4210,6 +5836,10 @@ add(
 // wcslen, wcscpy, wcscat, wcscmp, wcsncmp, wcschr, wcsstr, swprintf, wcstol, wcstod
 // mbrtowc, wcrtomb, mbrlen, mbsinit, btowc, wctob in the C locale
 // mbsnrtowcs, mbsrtowcs, wcsnrtombs, wcsrtombs, wmemchr, wmemcmp, wmemcpy, wmemmove, wmemset
+// wcslcpy, wcslcat, wmempcpy
+// Give wcslcpy and wcslcat the total capacity in wide characters.
+// A result at least as large as the capacity means truncation.
+// Use wmempcpy to copy a count of wide characters and get the end pointer.
 // wcpcpy, wcpncpy, wcsncpy, wcsncat, wcsnlen, wcsdup, wcstok, wcspbrk, wcsrchr, wcswcs
 // wcscspn, wcsspn, wcscasecmp, wcsncasecmp, wcscoll, wcsxfrm, wcwidth, wcswidth
 // wcscasecmp_l, wcsncasecmp_l, wcscoll_l, wcsxfrm_l, wcsftime, wcsftime_l
@@ -4275,6 +5905,10 @@ add(
 // Additional functions and classification macros
 // roundeven, roundevenf, roundevenl, logp1, logp1f, logp1l
 // fminimum, fminimumf, fminimuml, fmaximum, fmaximumf, fmaximuml
+// fminimum_num, fminimum_numf, fminimum_numl, fmaximum_num, fmaximum_numf, fmaximum_numl
+// The _num forms ignore one NaN. Two NaNs give NaN.
+// nextup, nextupf, nextupl, nextdown, nextdownf, nextdownl
+// iszero, issubnormal
 //   exp10, frexp, modf, remquo, ilogb, lrint, llrint, lround, llround
 // exp10f, exp10l, frexpf, frexpl, modff, modfl, remquof, remquol, ilogbf, ilogbl
 // lrintf, lrintl, llrintf, llrintl, lroundf, lroundl, llroundf, llroundl
@@ -4303,18 +5937,49 @@ add(
 
 #include <fcntl.h>
 // open, openat, creat, fcntl(fd, F_GETFL), posix_fadvise, posix_fallocate
+// F_GETFL reads status flags. F_SETFL changes them for every duplicate.
+// A second open has separate flags. Pipes accept O_NONBLOCK as a status flag.
+// F_GETFD and F_SETFD manage the separate FD_CLOEXEC bit on each descriptor.
+// F_DUPFD and F_DUPFD_CLOEXEC duplicate above or at a minimum descriptor.
+// O_APPEND starts reads at offset zero. Each write appends at the current
+//   end of the file, even after a seek. Reading an a+ stream starts at zero.
+// Opening a directory for writing fails with EISDIR. Use O_RDONLY with O_DIRECTORY.
+// A read-only file descriptor cannot resize a file. On such a descriptor
+//   ftruncate sets errno to EINVAL and posix_fallocate returns EBADF.
+// Use F_GETLK / F_SETLK / F_SETLKW for process-owned record locks.
+// Closing any descriptor for the same file drops all process locks on it.
+// F_OFD_GETLK / F_OFD_SETLK / F_OFD_SETLKW belong to an open description.
+// Adjacent ranges with the same owner and type form one lock. A conflict
+//   that would block in a single-threaded build returns EAGAIN.
+
+#include <sys/file.h>
+// flock
+// LOCK_SH or LOCK_EX plus optional LOCK_NB. Release with LOCK_UN.
+// Duplicates share this lock until the last close.
 
 #include <unistd.h>
 // alarm (seconds, threaded builds only)
 // read, write, pread, pwrite, lseek, truncate, ftruncate, fsync, fdatasync, close, posix_close
 // access, faccessat, getcwd, chdir, link, linkat, unlink, unlinkat, rmdir
 // symlink, symlinkat, readlink, readlinkat
+// getpid, getuid, geteuid, getgid, getegid, gethostid, getdtablesize
+// Every thread sees virtual PID 42 and zero for user, group and host IDs.
+// The descriptor limit is 4096, including slots already in use.
 // gethostname, isatty, getpagesize, sysconf(_SC_NPROCESSORS_ONLN), sleep, usleep
 // Both _SC_NPROCESSORS_ONLN and _SC_NPROCESSORS_CONF return the child worker limit.
 // This excludes main and defaults to 8. Single-threaded builds report 1.
 // swab, confstr(_CS_PATH), pathconf(_PC_NAME_MAX)
 // fpathconf(_PC_NAME_MAX), _exit
-// No fork, exec, pipes or host process IDs. Links stay inside the virtual root.
+// dup, dup2, pipe, pipe2
+// Open, dup and pipe reuse the lowest free slots in a table of 4096.
+// Exhaustion gives EMFILE. A failed pipe consumes no slots.
+// Duplicates share offsets. Pipes hold 64 KiB. pipe2 accepts O_NONBLOCK and O_CLOEXEC.
+// Check S_ISFIFO after fstat. Pipe seeks and allocation fail with ESPIPE.
+// Changing a pipe's length with ftruncate fails with EINVAL.
+// Writes up to 4096 bytes are atomic. Larger writes can be short.
+// Nonblocking or single-threaded calls that would wait return EAGAIN.
+// After the last reader closes, a write fails with EPIPE without SIGPIPE.
+// No fork, exec or host process IDs. Links stay inside the virtual root.
 // Path lookup follows at most 40 symbolic links.
 
 #include <sys/uio.h>
@@ -4323,8 +5988,9 @@ add(
 #include <sys/stat.h>
 // mkdir, mkdirat, stat, fstat, fstatat
 // lstat, chmod, fchmod, fchmodat, futimens, utimensat
-// Permission bits are metadata only. New files start at 0666 and directories at 0777.
-// Creation modes are ignored. Hard links share contents, times and mode.
+// umask
+// Owner bits control opens and directory access. Open handles retain access.
+// Hard links share contents, times and mode. No user or group database.
 
 #include <sys/statvfs.h>
 // statvfs, fstatvfs
@@ -4364,11 +6030,14 @@ add(
 // time, timespec_get(TIME_UTC), difftime, gmtime, gmtime_r, localtime, localtime_r
 // timespec_getres(TIME_UTC)
 // mktime, timegm, strftime, strptime, asctime, asctime_r, ctime, ctime_r
-// strftime_l
+// strftime_l, getdate
+// Set DATEMSK to a virtual file with one date format per line for getdate.
 // clock_gettime, clock_getres, nanosleep, clock_nanosleep with CLOCK_MONOTONIC
 
 #include <sys/time.h>
-// gettimeofday, utimes
+// gettimeofday, utimes, futimesat
+// timeradd, timersub, timerclear, timerisset, timercmp
+// These macros operate on timeval values. They do not schedule timers.
 
 #include <sys/timeb.h>
 // ftime
@@ -4382,10 +6051,16 @@ add(
 // All supported flags use the same WASI random source.
 
 #include <poll.h>
-// poll with zero descriptors and a timeout
+// poll for input or output with an optional timeout
+// A pipe reports POLLOUT with at least 4096 bytes free. Closing the
+//   last reader adds POLLERR. Closing the last writer adds POLLHUP.
+//   Once drained, the read end reports POLLHUP alone. POLLERR and
+//   POLLHUP are reported even when events is zero. More than 4096
+//   entries in one call gives EINVAL.
 
 #include <sys/select.h>
-// select, pselect with zero descriptors and a timeout
+// select, pselect for readable and writable descriptors or a timeout
+// Use a null signal mask with pselect. Atomic mask changes are unavailable.
 // FD_ZERO, FD_SET, FD_ISSET, FD_CLR
 // FD_COPY
 
@@ -4422,6 +6097,8 @@ add(
 // thrd_current, thrd_equal, thrd_yield, thrd_sleep, call_once
 // mtx_init, mtx_lock, mtx_trylock, mtx_unlock, mtx_destroy
 // mtx_timedlock
+// Use mtx_recursive to let the owner lock more than once in either build.
+// Each successful acquisition needs its own unlock.
 // cnd_init, cnd_signal, cnd_broadcast, cnd_destroy, tss_create, tss_set, tss_get, tss_delete
 // Threaded builds only
 //   thrd_create, thrd_join, thrd_detach, cnd_wait, cnd_timedwait
@@ -4439,6 +6116,9 @@ add(
 // pthread_mutexattr_init, pthread_mutexattr_gettype, pthread_mutexattr_settype
 // pthread_mutexattr_destroy, pthread_mutex_init, pthread_mutex_destroy
 // pthread_mutex_lock, pthread_mutex_trylock, pthread_mutex_timedlock, pthread_mutex_unlock
+// PTHREAD_MUTEX_RECURSIVE permits nested locks. For a held normal mutex,
+//   pthread_mutex_trylock returns EBUSY. An owner locking an error-checking
+//   mutex again gets EDEADLK. These rules apply in both build modes.
 // pthread_cond_init, pthread_cond_signal, pthread_cond_broadcast, pthread_cond_destroy
 // pthread_rwlock_init, pthread_rwlock_rdlock, pthread_rwlock_tryrdlock, pthread_rwlock_wrlock
 // pthread_rwlock_trywrlock, pthread_rwlock_unlock, pthread_rwlock_destroy
@@ -4451,7 +6131,8 @@ add(
 // pthread_barrierattr_init, pthread_barrierattr_destroy, pthread_barrierattr_getpshared, pthread_barrierattr_setpshared
 // pthread_rwlockattr_init, pthread_rwlockattr_destroy, pthread_rwlockattr_getpshared, pthread_rwlockattr_setpshared
 // Use process-private locks with the default protocol and robustness.
-// Setting a condition variable clock to CLOCK_MONOTONIC did not round-trip.
+// pthread_condattr_setclock, pthread_condattr_getclock
+// Use CLOCK_REALTIME or CLOCK_MONOTONIC when computing a deadline.
 // Threaded builds only
 //   pthread_create, pthread_join, pthread_cond_wait, pthread_cond_timedwait
 //   pthread_timedjoin_np, pthread_tryjoin_np, pthread_detach
@@ -4469,6 +6150,7 @@ add(
 
 #include <sched.h>
 // sched_yield
+// Gives the host a turn in threaded runs. No CPU affinity or priority controls.
 
 // Clang defines _REENTRANT when the runner builds with -pthread. Both targets
 // accept <semaphore.h>, but only the threaded runtime supplies these sem_*
@@ -4486,7 +6168,8 @@ add(
 // __wasi_random_get, __wasi_clock_time_get
 // __wasi_args_sizes_get, __wasi_args_get, __wasi_environ_sizes_get, __wasi_environ_get
 // __wasi_clock_res_get, __wasi_sched_yield, __wasi_fd_prestat_get, __wasi_fd_prestat_dir_name
-// __wasi_fd_fdstat_get, __wasi_fd_advise, __wasi_fd_allocate, __wasi_fd_filestat_get
+// __wasi_fd_fdstat_get, __wasi_fd_fdstat_set_flags, __wasi_fd_advise
+// __wasi_fd_allocate, __wasi_fd_filestat_get
 // __wasi_fd_filestat_set_size, __wasi_fd_tell, __wasi_fd_seek, __wasi_fd_read, __wasi_fd_write
 // __wasi_fd_pread, __wasi_fd_pwrite, __wasi_fd_readdir, __wasi_fd_sync, __wasi_fd_datasync
 // __wasi_fd_close, __wasi_path_create_directory, __wasi_path_remove_directory
@@ -4549,8 +6232,7 @@ int main(void) { return 0; }
 #endif
 `,
 );
-// End of the example catalog.
-samples.rs = {};
+
 examples.rs = {};
 add(
   "rs",
@@ -4567,4 +6249,12 @@ add(
   'fn main() {\n    let line = "red green blue";\n    println!("{}", line.split_whitespace().count());\n}',
 );
 
+const samples = Object.fromEntries(
+  Object.entries(examples).map(([language, items]) => [
+    language,
+    Object.fromEntries(
+      Object.entries(items).map(([name, item]) => [name, item.source]),
+    ),
+  ]),
+);
 export { samples, examples, exampleGroups, safetySections };

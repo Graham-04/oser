@@ -32,7 +32,7 @@ type Draft = {
   input?: string;
   standard?: string;
 };
-type SidePane = "notes" | "memory" | "snapshots";
+type SidePane = "notes" | "snapshots";
 type Program = { lang: string; buffers: Record<string, Draft> };
 const element = (id: string) => document.getElementById(id)!;
 const screens: Record<string, string> = {
@@ -126,9 +126,7 @@ export class Studio {
   sideLabel = $derived(
     this.side === "notes"
       ? "Exercise notes"
-      : this.side === "memory"
-        ? "Memory visualizer"
-        : "Snapshots",
+      : "Snapshots",
   );
   noteTarget = $state("");
   paletteOpen = $state(false);

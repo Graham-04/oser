@@ -5,14 +5,11 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 export const candidate = {
-  build: "27a99968-a12e-4f92-a0fb-f9ff66550672",
-  js: "da547b77c1defdd55fd5051267276b5347d88919cc29e8fe9cd49c931b61bc7c",
-  wasm: "9fad6eb8ffd2b277d5fbd6d0e2c16072985538bb92033700f988dccf3a9eccfe",
+  build: "09eacd5e-0bfa-4d31-99df-61af65c47e82",
+  js: "310a779fe4d841234a0a22a40ca807ac614ca4c7ed54a856e4ccf90dba727a0c",
+  wasm: "d11fd390ff916871af7bcb8376fdcc5366ca20dcb2fe4169b878ccda85b1adc9",
 };
-export const deployed = {
-  ...candidate,
-  js: "fd3a4b34dd5e7a0a1144bbeb8e5b2398a7b8bc1048e713a7fde37aba5313f609",
-};
+export const deployed = candidate;
 const directory = join(".study", "core", candidate.build);
 
 export function verifyPair(pair, pin = candidate) {
@@ -33,34 +30,11 @@ function readPair(root, wasm = "playground.wasm") {
   };
 }
 
-// Firefox can raise messageerror when the sending port closes before a
-// shared Clang module arrives. The receiving worker already closes its end.
-// Keep the reviewed input intact and retire this workaround when CORE does.
-export function firefoxBridge(js) {
-  const source = js.toString("utf8");
-  const start = source.indexOf("  async #provideClang(port) {");
-  const end = source.indexOf("\n  }", start);
-  const method = source.slice(start, end);
-  const cleanup = "    } finally {\n      port.close();\n    }";
-  if (start < 0 || end < 0 || !method.endsWith(cleanup))
-    throw Error("Recheck the Firefox Clang workaround for this CORE build.");
-  const fixed = method.slice(0, -cleanup.length).replace(
-    "      port.postMessage({result:await task});",
-    `      // The receiving worker closes its port after reading the reply. Closing
-      // here can make Firefox reject the shared Clang resources with messageerror.
-      port.postMessage({result:await task});`,
-  );
-  return Buffer.from(
-    source.slice(0, start) + fixed + "    }" + source.slice(end),
-  );
-}
-
 export function workshopCore(version = process.env.OSER_CORE || "candidate") {
   if (version === "original")
     return readPair(process.env.IDE_COMPILER || "../IDE Compiler", "09815c72");
   if (version !== "candidate") throw Error("Unknown OSER_CORE selection.");
-  const { js, wasm } = verifyPair(readPair(directory));
-  return verifyPair({ js: firefoxBridge(js), wasm }, deployed);
+  return verifyPair(readPair(directory));
 }
 
 if (import.meta.main) {

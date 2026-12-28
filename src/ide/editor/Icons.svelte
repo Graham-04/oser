@@ -163,4 +163,5 @@
     <rect fill="currentColor" x="5" y="5" width="14" height="14" rx="1" />
   </symbol>
 <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 10 12 3l9 7v10H15v-7H9v7H3z"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 12l5 5L20 6" stroke-width="2.3"/></symbol>
 </svg>

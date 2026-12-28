@@ -16,7 +16,7 @@ For example, start with [Unix command-line utilities](curriculum/01-unix-tools/R
 
 ## Study your way
 
-In the [Workshop](https://oser.cc/), keep an exercise open beside the editor. Run C, C++, Zig or Rust in your browser. Try the tests, inspect a C memory trace, take notes or review missed questions. Some projects require your own operating system, tools or hardware.
+In the [Workshop](https://oser.cc/), keep an exercise open beside the editor. Run C, C++, Zig or Rust in your browser. Try the tests, step through C, C++ or Zig in the debugger, take notes or review missed questions. Some projects require your own operating system, tools or hardware.
 
 Guest work stays on your device. Sign in to sync notes, code, files, progress and review history. PDFs you attach to book citations stay on that device. See [Privacy](PRIVACY.md).
 

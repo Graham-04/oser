@@ -7,7 +7,6 @@
   let { studio, ui } = $props();
   const tools = [
     ["notes", "Notes", "note"],
-    ["memory", "Memory visualizer", "trace"],
     ["snapshots", "Snapshots", "history"],
   ];
 

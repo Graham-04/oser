@@ -48,7 +48,7 @@ Run `npm run lab:compare -- build-XXXXXX` from the worktree you want to compare 
 - The original standalone HTML in `IDE_COMPILER` is optional. Its inline scripts and styles are compared separately. The Workshop UI lives in Astro and Svelte, so changes there need individual review and porting.
 - The JavaScript bridge and WASM are compared against the current local `dist`. Make sure that build represents your intended baseline. The comparison flags missing dependencies on the Playground class, changes to its method declarations, and changes to WASM import and export names and kinds. A changed method can be a harmless formatting edit. A matching name can still hide a behavior change.
 - Check the original scan for missing files, redirects, external references or a private hostname. A partial scan is inconclusive. Keep the matching JS and WASM together as one candidate. Review additional assets and any network requests before running a candidate in an isolated local preview with disposable workspaces.
-- Before promoting a reviewed pair, verify compiler startup, C/C++/Zig builds, diagnostics, completion, stdin, cancellation, file round trips, tests and memory tracing. Check Rust's shared filesystem as well. Retain the previous pair for rollback. The inspection and comparison commands never modify the running site or publish files.
+- Before promoting a reviewed pair, verify compiler startup, C/C++/Zig builds, diagnostics, completion, stdin, cancellation, file round trips, tests and debugger stepping. Check Rust's shared filesystem as well. Retain the previous pair for rollback. The inspection and comparison commands never modify the running site or publish files.
 
 ### Try a reviewed compiler pair locally
 
@@ -63,14 +63,14 @@ The Svelte Workshop uses the reviewed CORE editor in `src/ide/editor/` with OSER
 
 Use `npm run lab:core -- build-XXXXXX` with the matching retained scan. The command checks both SHA-256 digests from `lab/core.mjs` before storing the bridge and WASM in the ignored `.study/core/<build ID>/` directory. Without a scan, place the matching `playground.js` and `playground.wasm` from the maintainer’s release in that directory. Keep each reviewed pair and its notices available for rollback.
 
-`npm run lab:build` and `npm run lab:stage` require that pair by default. The build checks the original pair, applies a Firefox workaround to the Clang resource sender in memory and checks the patched JS digest. Staging rechecks the built bytes before packaging. When upgrading CORE, test a cold C and C++ run alongside formatting in Firefox. Remove the workaround and its separate digest once the upstream sender leaves the port open for the receiving worker to close. For a new release, review the editor changes, update the pin and test the pair together first. For local comparisons only, `OSER_CORE=original` selects the old runtime from `IDE_COMPILER` or the sibling `IDE Compiler` folder. Use the matching older editor revision for that comparison.
+`npm run lab:build` and `npm run lab:stage` require that pair by default. The build verifies the matching bridge and WASM directly, and staging rechecks the bytes before packaging. Test a cold C and C++ run alongside a language query in Firefox. For a new release, review the editor changes, update the pin and test the pair together first. For local comparisons only, `OSER_CORE=original` selects the old runtime from `IDE_COMPILER` or the sibling `IDE Compiler` folder. Use the matching older editor revision for that comparison.
 
 ## Workspace tools
 
-- **Notes**, **Memory** and **Snapshots** share the resizable pane on the right. Toggle them with the three icons beside the editor tabs. Drag the divider or focus it and use the arrow keys. Double-click or press Enter to reset its saved size. On narrow screens the pane moves below the editor.
+- **Notes** and **Snapshots** share the resizable pane on the right. Toggle them with the two icons beside the editor tabs. Drag the divider or focus it and use the arrow keys. Double-click or press Enter to reset its saved size. On narrow screens the pane moves below the editor.
 - **Tests** sits alongside **Build** and **Output**. Switching console tabs keeps the results, and editing the draft marks them outdated. Each run checks the current main file against the active exercise’s cases. Built-in cases cover seven Unix commands and the combined suite. Expand a row to see exact output, whitespace, stderr and exit status. The copy exercise also compares the destination file. Add custom cases on any exercise. Cases use fresh copies of the virtual files and leave progress unchanged. Execution stops after five seconds per case.
-- **Search** opens with Cmd/Ctrl+K, or Space twice in Vim normal mode. Search commands, exercise titles and paths, projects, notes, files and local man pages. Try `memviz` or `printf(3)`. Use the arrows or Ctrl+N/P, Enter and Escape.
-- **Memory** replays a C program compiled with temporary probes in WebAssembly. Start with the pointer demo or select your main file. Stepping highlights the active line directly in the editor. The demo opens in its own read-only tab. Edit the main file and use **Trace again** to refresh values. The slider shows the steps before return and after declarations and expressions in braced blocks of main. The replay covers common initialized locals and direct malloc, calloc, realloc and free calls. Complex declarations, macros, ownership transfers via library calls and concurrency can give incomplete results. Probes can change addresses and timing. Trace limits are 120 steps, 16 locals, 16 blocks and 24 bytes per object.
+- **Search OSER** opens with Cmd/Ctrl+K. Search commands, exercise titles and paths, projects, notes, files and local man pages. Try `debug` or `printf(3)`. Use the arrows or Ctrl+N/P, Enter and Escape.
+- **Debug** opens the CORE debugger for C, C++ and Zig. Click a line number or press F9 to set a breakpoint, then select Debug beside Check. Use F10 to step over, F7 to step in or Ctrl+F10 to continue. Inspect variables, stack frames, memory and threads while paused. Rust uses a separate compiler and supports Check and Run.
 - **Snapshots** stores named versions of the main file. Compare a version with the current draft or another saved version. The diff updates as you type. Restore automatically saves a copy of the draft first. Snapshots and custom cases use device-local IndexedDB scoped by account, exercise and language. They stay outside account sync.
 - **Notes** adds Markdown preview. Insert a link with the chain icon or type `[[unix/cat]]` or `[[unix/cat|my label]]`. A link opens an existing note for reference, or navigates to the exercise if no note exists. Click a reference such as `printf(3)` to open the manual. Use the code icon to embed the selected snippet or the main file. Markdown uses the existing note storage and sync path.
 
@@ -90,11 +90,36 @@ All three layouts share the same workspaces. Each new core exercise and final pr
 
 The IDE keeps each exercise’s language drafts, arguments, input, runtime files, notes and completion mark in IndexedDB under its stable discussion ID. Signed-in work syncs to a private account. Guest work stays in this browser profile. When signing in you can copy guest records into an account. Existing cached account records take precedence during import. The original guest copy stays available on sign-out. Scratch examples, editor preferences and layouts stay on the device.
 
-Open the IDE sidebar and expand **Examples** at the bottom of Files to try a sample in a temporary workspace. **Return to exercise** restores your code and files. Reloading discards example edits.
+Choose **Examples** in the editor command palette or expand **Examples** at the bottom of Files to try a sample in a temporary workspace. **Return to exercise** restores your code and files. Reloading discards example edits.
 
-Choose **Editor settings → Vim** to use Space as the leader key. In Normal or Visual mode, press `Space` then `e` to open or close the file explorer. Press `Space` then `/` to toggle comments on the current line or selection. Press `Esc` to cancel a pending sequence. To assign a leader shortcut, select an action's shortcut in Vim settings, press `Space`, then press an unmodified key such as `b`. Clear all Space sequences to restore Vim's default single-space motion. Vim shortcuts apply across exercises in this browser.
+### Vim shortcuts
 
-The explorer starts on the current file. Use `j` and `k` to move down and up, `gg` and `G` to jump to the first and last rows, and `h` and `l` to collapse or enter folders. `Enter` toggles a folder or opens a file and focuses the editor. The tree stays visible when docked. Press `Esc` or `q` in the tree to close it without switching files.
+Open **Editor settings → Vim** to choose one of eight presets. The default, **AstroNvim**, uses Space as Leader. Hold Space to see grouped commands and press Esc to cancel. After you release Space, you have 500 ms to start the next key. Relative line numbers switch to absolute numbers in Insert mode.
+
+To change a shortcut, select its key in settings and type the new sequence. **Modified** shows your changes and **Conflicts** shows overlapping bindings. Preset changes keep explicit overrides. **Reset mode** restores the selected preset. Settings apply across exercises in this browser.
+
+The table compares the previous Workshop defaults with AstroNvim. Press the keys in order. Uppercase letters require Shift.
+
+| Action | Previous Vim shortcut | AstroNvim |
+| --- | --- | --- |
+| Search OSER, exercises and notes | `Space Space` or `Cmd/Ctrl+K` | `Cmd/Ctrl+K` |
+| Editor commands, files, examples and references | `Space :` | `Space Space`, `Space fC` or `Space :` |
+| Quick open | `Space f` | `Space ff` |
+| Find references | `Space lr` | `Space lR` or `grr` |
+| Rename a symbol | `Space rn` | `Space lr` or `grn` |
+| Format source | `Space =` | `Space lf` |
+| Go to symbol | `Space s` | `Space ls` or `gO` |
+| Go to type definition | `Space t` | `gy` or `grt` |
+| Show all problems | `Space lq` | `Space lD` |
+| Line diagnostics and quick fixes | `Space ld` | `Space ld`, `Space la`, `gra` or `gl` |
+| Symbol information | `K` | `K` or `gh` |
+| Parameter hints with docs | `Ctrl+Shift+Space` | `Space lh` or `Ctrl+Shift+Space` |
+| File explorer | `Space e` | `Space e` or `Space o` |
+| Toggle comments | `Space /` | `Space /`, `gcc` in Normal mode or `gc` in Visual mode |
+
+Use `Space dm` for Linux man pages, `Space dc` for C/C++ reference, `Space dz` for the Zig standard library and `Space dl` for the Zig language reference. Try `:Cpp std::vector` in C++ or `:Zig std.debug.print` in Zig. The active language determines which collections are available.
+
+The explorer starts on the current file. Use `j` and `k` to move down and up, `gg` and `G` to jump to the first and last rows, and `h` and `l` to collapse or enter folders. `Enter` toggles a folder or opens a file and focuses the editor. Press `Esc` or `q` to return to the editor without switching files. A docked tree stays visible.
 
 Press `Cmd+S` or `Ctrl+S` in either editing mode to save the current file to its workspace. Vim's `:w` and `:write` use the same save action. Example edits stay temporary. To export a copy to your computer, choose **Download** from the file's actions menu.
 
@@ -122,7 +147,7 @@ Run `npm run test:lab` after building to verify the practice routes, local manua
 
 In Normal mode, `gd` jumps to a definition and `Alt+Left` returns. `[d` and `]d` move to the previous and next diagnostic, wrapping through errors and warnings in source order. Press `Space l d` for the messages on the current line or `Shift+K` for symbol information. Move the cursor or press `Esc` to dismiss either popup.
 
-Press `Space m` or run `:Man` on a symbol to open its manual in a read-only tab. You can also name an entry directly. For example, `:Man printf` opens the C function, `:Man 1 printf` opens the shell command, and `:Man 2 read` opens the system call. Lookup checks sections 3, 2, and 1 before sections 7, 5, 4, and 8.
+Press `Space m` for the reference under the cursor. In C and C++, run `:Man` on a symbol to open its Unix manual in the same tab used by roadmap links. You can also name an entry directly. For example, `:Man printf` opens the C function, `:Man 1 printf` opens the shell command, and `:Man 2 read` opens the system call. Lookup checks sections 3, 2, and 1 before sections 7, 5, 4, and 8.
 
 Click a man-page link in the roadmap to open the same tab at the linked section and keep your place in the lesson. Cmd-click or Ctrl-click opens the original website.
 

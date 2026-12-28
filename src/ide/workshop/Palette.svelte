@@ -18,7 +18,7 @@
   };
   const commands = [
     ["Test this exercise", "test", "tests"],
-    ["Memory visualizer", "trace", "memory"],
+    ...(editor.lang === "rs" ? [] : [["Debug and inspect memory", "trace", inEditor(click("debug"))]]),
     ["Code snapshots", "history", "snapshots"],
     ["Open current note", "note", () => studio.showNote(studio.page.thread)],
     ["Run program", "terminal", inEditor(click("run"))],
@@ -166,5 +166,5 @@
     </p>{/each}
 </div>
 <div class="hint">
-  {status || "↑ ↓  Move   ·   Enter  Open   ·   Esc  Close"}<span class="push">Space Space</span>
+  {status || "↑ ↓  Move   ·   Enter  Open   ·   Esc  Close"}<span class="push">⌘ K / Ctrl+K</span>
 </div>

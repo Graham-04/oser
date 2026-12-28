@@ -2,7 +2,6 @@
 // never compiler messages, downloaded text, or data from project workspaces.
 import { runCases } from "../../src/ide/workshop/runner.js";
 import { suite, verdict } from "../../src/ide/workshop/cases.js";
-import { instrument, decode, demo } from "../../src/ide/workshop/trace.js";
 import { samples } from "../../src/ide/editor/examples.js";
 
 let passed = 0,
@@ -140,14 +139,23 @@ async function checks() {
         pg.clearFiles("c");
       }
     });
-    await check("Memory trace and heap events", async () => {
-      const result = await run(instrument(demo));
-      const { frames } = decode(result.stderr);
-      return (
-        result.code === 0 &&
-        frames.length > 2 &&
-        frames.some((f) => f.heap.length)
-      );
+    await check("Debugger breakpoint, step and resume", async () => {
+      const lines = [];
+      const result = await pg.run({
+        ...config,
+        source: "int main(void) {\n  int n = 1;\n  n += 2;\n  return n;\n}",
+        debug: { breakpoints: [3] },
+        onEvent(event) {
+          if (event.type !== "debugger" || event.reason !== "stop") return;
+          const thread = event.threads.find((t) => t.id === event.selected);
+          if (thread?.state !== "paused") return;
+          lines.push(event.frames?.[0]?.line);
+          pg.debugCommand(lines.length === 1 ? "stepOver" : "continue", {
+            id: event.selected,
+          });
+        },
+      });
+      return result.code === 3 && lines[0] === 3 && lines[1] === 4;
     });
     const source =
       "int twice(int x){return x*2;}\nint main(void){ return twice(21); }";

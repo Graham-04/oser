@@ -35,9 +35,15 @@
             <button id="commands" title="Command palette" aria-label="Command palette" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#i-keyboard"/></svg></button><span id="toolSlot"></span>
           </div>
           <span id="langSlot"></span>
-          <button id="check" title="Check without running" aria-label="Check" disabled>
-            <svg viewBox="0 0 24 24"><path d="M4 12l5 5L20 6" stroke-width="2.3"/></svg><span>Check</span>
-          </button>
+          <button id="togglePanels" title="Toggle console and inputs" aria-label="Toggle console and inputs" aria-controls="io" aria-expanded="true"><svg aria-hidden="true"><use href="#i-collapse"/></svg><span>Panels</span></button>
+          <div id="buildActions">
+            <button id="check" title="Check without running" aria-label="Check" disabled>
+              <svg aria-hidden="true"><use href="#i-check"/></svg>
+            </button>
+            <button id="debug" aria-label="Debug" title="Debug" aria-controls="debugPane" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 10h10v6a5 5 0 0 1-10 0zM9 10V7a3 3 0 0 1 6 0v3M7 3l2.5 2M17 3l-2.5 2M3 8l4 4m10 0 4-4M2 15h5m10 0h5M4 21l4-3m8 0 4 3M12 14v6"/></svg>
+            </button>
+          </div>
           <div id="runSlot">
             <button id="run" title="Compile and run (Ctrl+Enter)" disabled>
               <span class="play"><svg><use href="#i-play"/></svg><span id="runLabel">Run</span><kbd>Ctrl ↵</kbd></span>
@@ -54,6 +60,7 @@
           <div class="refHistory">
             <button type="button" id="refBack" aria-label="Previous article">←</button>
             <button type="button" id="refForward" aria-label="Next article">→</button>
+            <button type="button" id="returnToSource" aria-label="Return to source"><svg aria-hidden="true"><use href="#i-code"/></svg></button>
           </div>
           <div class="refSwitch" role="group" aria-label="Documentation collection">
             <button type="button" id="refLibrary" title="Library reference"></button>
@@ -99,6 +106,112 @@
         </div>
       </section>
       <div id="editorSplit" class="split" role="separator" aria-label="Resize editor" tabindex="0"></div>
+      <div id="debugSplit" class="split vertical" role="separator" aria-label="Resize debugger" aria-orientation="vertical" tabindex="0" hidden></div>
+      <section id="debugPane" aria-label="Debugger" hidden>
+          <div id="debugHead">
+            <h2>Debugger</h2>
+            <span id="debugStatus" role="status"></span>
+            <button id="debugExpand" aria-label="Expand debugger" title="Expand debugger" aria-pressed="false">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/><path d="M10 4v6H4m16 0h-6V4m0 16v-6h6M4 14h6v6"/></svg>
+            </button>
+            <button id="debugConsole" aria-label="Hide debugger"><svg><use href="#i-close"/></svg></button>
+          </div>
+          <div id="debugControls" role="group" aria-label="Execution">
+            <button id="debugOver" aria-label="Next (step over)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13a9 9 0 0 1 17-3l1 3m-6-2 6 2 1-6"/><circle fill="currentColor" cx="12" cy="18" r="1.6"/></svg><span>Next</span></button>
+            <button id="debugIn" aria-label="Step in"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v12m-5-5 5 5 5-5"/><circle fill="currentColor" cx="12" cy="20" r="1.6"/></svg><span>In</span></button>
+            <button id="debugOut" aria-label="Step out"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m-5 5 5-5 5 5"/><circle fill="currentColor" cx="12" cy="20" r="1.6"/></svg><span>Out</span></button>
+            <i></i>
+            <button id="debugContinue" aria-label="Continue selected thread"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M6 4v16l13-8z"/></svg><span>Continue</span></button>
+            <button id="debugPause" aria-label="Pause selected thread"><svg viewBox="0 0 24 24" aria-hidden="true"><path stroke-width="4" d="M8 5v14M16 5v14"/></svg><span>Pause</span></button>
+            <i></i>
+            <button id="debugKill" class="danger" aria-label="Force kill" title="Force kill (SIGKILL)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="5" width="14" height="14" rx="1" fill="currentColor"/></svg><span>Kill</span></button>
+          </div>
+          <div id="debugBody">
+            <div id="debugContext">
+              <div id="debugTrace" hidden>
+                <button id="traceBack" title="Previous snapshot" aria-label="Previous snapshot">←</button>
+                <input id="tracePosition" type="range" min="0" value="0" aria-label="Comptime snapshot">
+                <button id="traceNext" title="Next snapshot" aria-label="Next snapshot">→</button>
+                <button id="traceRuntime" title="Leave the recorded trace and return to runtime">Runtime</button>
+              </div>
+              <button id="debugReplay" hidden>Replay comptime</button>
+              <div id="debugThreadRow">
+                <label>Thread<select id="debugThreads"></select></label>
+                <button id="debugAll" aria-label="Continue all threads"><svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 5v14l9-7zM13 5v14l9-7z"/></svg><span>Continue all</span></button>
+              </div>
+              <div id="debugInfo"><div id="debugNote" role="status"></div><button id="restartEdited" hidden>Restart Debug</button></div>
+            </div>
+            <div id="debugViewBar" role="group" aria-label="Inspection">
+              <button aria-controls="debugVariables" aria-pressed="true">Variables</button>
+              <button aria-controls="debugMap" aria-pressed="false">Map</button>
+              <button aria-controls="debugBytes" aria-pressed="false">Memory</button>
+              <button aria-controls="debugPoints" aria-pressed="false">Breakpoints <span id="debugPointCount">0</span></button>
+              <button id="debugClear" aria-label="Clear breakpoints"><svg viewBox="0 0 24 24"><circle cx="9" cy="11" r="5"/><path d="m15 15 6 6m-6 0 6-6"/></svg></button>
+            </div>
+            <div id="debugVariables" aria-label="Variables and call stack"></div>
+            <div id="debugLegend">
+              <span title="Current contents of storage before initialization">Uninitialized</span>
+              <span title="Hover a highlighted value to see its previous value">Changed since last stop</span>
+            </div>
+            <div id="debugMap" hidden>
+              <div class="mapRow">
+                <button id="mapBack" aria-label="Previous map view" title="Previous view (Backspace)">←</button>
+                <span id="mapPath"></span>
+                <button id="mapOut" aria-label="Zoom out">−</button>
+                <span id="mapZoom"></span>
+                <button id="mapIn" aria-label="Zoom in">+</button>
+                <button id="mapFit" title="Fit all objects (0)">Fit</button>
+              </div>
+              <div id="mapViewport">
+                <canvas id="mapCanvas" tabindex="0" aria-label="Pointer and allocation map. Drag or use arrows to pan, plus and minus to zoom. Choose an object below to focus."></canvas>
+              </div>
+              <form id="mapGo" hidden>
+                <label for="mapIndex">Index</label>
+                <input id="mapIndex" type="number" min="0" required>
+                <button>Go</button>
+                <span id="mapRange"></span>
+              </form>
+              <div class="mapRow" id="mapDetails">
+                <div id="mapInfo" aria-live="polite"></div>
+                <button id="mapFollow" hidden>Follow</button>
+                <button id="mapMemory">Memory</button>
+              </div>
+              <div class="mapRow">
+                <select id="mapPick" aria-label="Find a variable, allocation or arena"></select>
+                <button id="mapFocus">Focus</button>
+                <button id="mapChanged" hidden></button>
+              </div>
+            </div>
+            <div id="debugBytes" hidden>
+              <form id="debugRead">
+                <button id="memoryBack" type="button" aria-label="Previous address" title="Previous address" disabled>←</button>
+                <button id="memoryForward" type="button" aria-label="Next address" title="Next address" disabled>→</button>
+                <label for="debugAddress">Address</label>
+                <input id="debugAddress" spellcheck="false" placeholder="0x0">
+                <button>Read</button>
+              </form>
+              <div id="memoryText" hidden>UTF-8 <code></code></div>
+              <div id="memoryLayout" aria-label="Typed memory ranges"></div>
+              <div id="debugMemory" tabindex="0" aria-label="Memory bytes. Arrow keys move, Shift extends the selection."></div>
+              <details id="memoryInterpreter" hidden>
+                <summary>Value interpreter <code id="memorySelection"></code></summary>
+                <div>
+                  <select id="memoryWidth" aria-label="Value width">
+                    <option value="range" disabled hidden>Selection</option>
+                    <option value="1">1 byte</option><option value="2">2 bytes</option>
+                    <option value="4" selected>4 bytes</option><option value="8">8 bytes</option>
+                  </select>
+                  <select id="memoryOrder" aria-label="Byte order">
+                    <option value="little">Little endian</option><option value="big">Big endian</option>
+                  </select>
+                  <button id="memoryFollow" disabled>Follow</button>
+                </div>
+                <div id="memoryValues" aria-live="polite"></div>
+              </details>
+            </div>
+            <div id="debugPoints" hidden></div>
+          </div>
+      </section>
       <div id="io">
         <section class="console" aria-label="Console">
           <div class="bar">
@@ -135,7 +248,7 @@
             <div class="actions">
               <button id="clearArgs" title="Clear arguments" aria-label="Clear arguments" hidden><svg><use href="#i-trash"/></svg></button>
               <button id="clearInput" title="Clear input" aria-label="Clear input"><svg><use href="#i-trash"/></svg></button>
-              <button id="hideIO" aria-controls="io" title="Hide bottom panels" aria-label="Hide bottom panels"><svg><use href="#i-collapse"/></svg></button>
+              <button id="hideIO" aria-controls="io" title="Hide bottom panels" aria-label="Hide bottom panels"><svg><use href="#i-collapse"/></svg><span>Hide panels</span></button>
             </div>
           </div>
           <div id="argsPanel" role="tabpanel" aria-labelledby="argsTab" hidden>
@@ -165,6 +278,7 @@
       <span id="target"></span>
       <span id="toolchain"></span>
       <span id="checks"></span>
+      <span id="vimHint"></span>
       <span id="documentState"></span>
       <span id="vimMode" role="status" hidden></span>
       <span id="position"></span>
@@ -173,6 +287,7 @@
   <div id="menu" hidden></div>
   <div id="signalMenu" role="group" aria-label="Program signals" hidden></div>
   <div id="notice" role="status" hidden></div>
+  <div id="touchHints"></div>
   <div id="symbolHover" role="region" aria-label="Symbol information" hidden></div>
   <div id="signatureHelp" role="group" aria-label="Function parameters" hidden>
     <div id="overloads" hidden></div>
@@ -197,16 +312,44 @@
         <button type="button" id="resetKeys">Reset mode</button>
       </div>
       <div id="vimOptions" hidden>
-        <label><span data-option="leader">Leader</span> <select id="leader"><option value="\">\</option><option value=" ">Space</option><option value=",">,</option><option value="custom">Custom</option></select></label>
+        <label>Preset <select id="vimPreset" title="Update defaults and keep your custom settings and shortcuts"></select></label>
+        <label><span data-option="leader">Leader</span> <select id="leader"><option value=" ">Space</option><option value="\">\</option><option value=",">,</option><option value="custom">Custom</option></select></label>
         <input type="text" id="leaderKey" maxlength="1" aria-label="Custom Vim leader" hidden>
         <label><span data-option="timeout">Timeout</span> <input id="leaderTime" type="number" min="250" step="50" max="5000">ms</label>
-        <label><input id="leaderHelp" type="checkbox"><span data-option="hints">Leader hints</span></label>
-        <label><input id="sharedKeys" type="checkbox"><span data-option="shared">Standard shortcuts</span></label>
+        <div class="vimFlags">
+          <label><input id="leaderHelp" type="checkbox"><span data-option="hints">Leader hints</span></label>
+          <label><input id="sharedKeys" type="checkbox"><span data-option="shared">Standard shortcuts</span></label>
+          <label><input id="relativeNumbers" type="checkbox"><span data-option="relative">Relative line numbers</span></label>
+        </div>
       </div>
-      <div id="completionOptions" role="group" aria-label="Autocomplete">
+      <div id="completionOptions" class="modeOptions" role="group" aria-label="Autocomplete">
         <b>Autocomplete</b>
         <label><input type="checkbox" name="snippets"><span>Show snippets</span></label>
         <label title="Preview with Tab or Shift+Tab and accept with Enter. When off, Tab also accepts."><input type="checkbox" name="cycle"><span>Tab cycles suggestions</span></label>
+      </div>
+      <div id="touchOptions" class="modeOptions" role="group" aria-label="Touch controls" hidden>
+        <b>Touch controls</b>
+        <label><input type="checkbox" name="codingKeys"><span>Show coding keys</span></label>
+      </div>
+      <div id="formatOptions" class="modeOptions" role="group" aria-label="On format">
+        <b>On format</b>
+        <label title="Group and sort Zig imports and alphabetize adjacent C/C++ library includes."><input type="checkbox" name="sortImports"><span>Sort imports and includes</span></label>
+        <label title="Fix unused values and change unmodified local variables to const."><input type="checkbox" name="autofix"><span>Zig autofix</span></label>
+        <label title="Add missing library headers when Clang verifies the result."><input type="checkbox" name="autoInclude"><span>Add C/C++ includes</span></label>
+        <label title="Keep direct dependencies and check the remaining headers with Clang."><input type="checkbox" name="removeUnusedIncludes"><span>Remove unused C/C++ includes</span></label>
+      </div>
+      <div id="analysisOptions" class="modeOptions" role="group" aria-label="Symbols">
+        <b>Symbols</b>
+        <label title="Highlight uses of the same symbol under the cursor."><input type="checkbox" name="occurrences"><span>Highlight occurrences</span></label>
+        <label title="Color names by their resolved roles, including parameters, fields and types."><input type="checkbox" name="semantic"><span>Semantic colors</span></label>
+        <label title="Show style warnings for Zig, C and C++ in Build, Problems and the editor."><input type="checkbox" name="styleWarnings"><span>Style warnings</span></label>
+      </div>
+      <div id="outputOptions" class="modeOptions" role="radiogroup" aria-labelledby="outputScrollLabel" aria-describedby="outputScrollNote">
+        <b id="outputScrollLabel">Output scrolling</b>
+        <label><input type="radio" name="outputScroll" value="follow" checked><span>Follow and stay</span></label>
+        <label><input type="radio" name="outputScroll" value="return"><span>Follow and return to top</span></label>
+        <label><input type="radio" name="outputScroll" value="top"><span>Stay at top</span></label>
+        <small id="outputScrollNote"></small>
       </div>
       <div id="inlayOptions" role="group" aria-labelledby="inlayLabel">
         <b id="inlayLabel">Inlay hints</b>
@@ -248,11 +391,30 @@
       <select id="severity" aria-label="Severity" hidden><option>All</option><option>Errors</option><option>Warnings</option></select>
       <button id="closePicker" aria-label="Close"><svg><use href="#i-close"/></svg></button>
     </header>
+    <div id="pickerFilters" role="group" aria-label="Search in" hidden>
+      <button value="all">All</button>
+      <button value="commands">Commands</button>
+      <button value="files">Files</button>
+      <button value="examples">Examples</button>
+      <button value="library">Reference</button>
+      <button value="man">Man pages</button>
+    </div>
     <input type="search" id="pickerQuery" role="combobox" aria-controls="pickerList" aria-expanded="true" aria-autocomplete="list" aria-label="Filter results" autocomplete="off" spellcheck="false">
     <div id="pickerList" role="listbox" aria-labelledby="pickerTitle"></div>
+    <div id="pickerStatus" role="status"></div>
     <div id="pickerHelp"></div>
   </dialog>
   <div id="sequence" role="status" hidden></div>
+  <dialog id="renameDialog" aria-labelledby="renameTitle">
+    <form id="renameForm">
+      <h2 id="renameTitle">Rename symbol</h2>
+      <label for="renameName">New name</label>
+      <input id="renameName" autocapitalize="off" autocomplete="off" spellcheck="false" required>
+      <p id="renameStatus" role="status"></p>
+      <div id="renamePreview"></div>
+      <div class="actions"><button type="button" id="cancelRename">Cancel</button><button id="submitRename">Preview</button></div>
+    </form>
+  </dialog>
   <dialog id="prompt" aria-labelledby="promptTitle" aria-describedby="promptText">
     <form id="dialogForm">
       <h2 id="promptTitle"></h2>
@@ -274,9 +436,17 @@
         <p>Write and run C, C++, Zig or Rust in your browser. The compiler and editor tools run locally.</p>
 
         <h3>Check and run</h3>
+        <p>Use the language menu beside the editor tabs to switch between C, C++, Zig and Rust. For C or C++, choose the standard at the bottom of the same menu.</p>
         <p>Choose an example or edit the main file. The editor checks your code when you pause typing. Use <b>Check</b> to see a report without running your code, or <b>Run</b> to compile and start the program.</p>
-        <p><b>Check</b> and <b>Run</b> format the main file or the open example first. Automatic checks leave your text alone. Choose <b>Format source</b> in the command palette to format C, C++ or Zig on demand.</p>
-        <p><b>Build</b> shows compiler messages. <b>Output</b> shows program output and runtime warnings. Click an underlined location such as <code>main.c:4:9</code> to jump to line 4, column 9.</p>
+        <p>In C, C++ and Zig, <b>Check</b> and <b>Run</b> format the main file or the open example first. Automatic checks leave your text alone. Choose <b>Format source</b> in the command palette to format C, C++ or Zig on demand.</p>
+        <p>In <b>Editor settings → On format</b>, turn off <b>Sort imports and includes</b> to keep Zig imports and C/C++ includes in their current order. Other fixes still run. Standard and Vim remember separate settings. Undo reverses the whole pass.</p>
+        <p>In C and C++, formatting adds missing library headers when Clang can verify the result. Try <code>printf</code> or <code>std::vector</code>. You can also accept a suggestion marked <b>+ #include</b> to insert the name and header together, or add the header from a hover.</p>
+        <p>Formatting also sorts adjacent library includes within each group and removes unused ones when the draft still passes Clang’s checks. Add a trailing comment to keep a header or use <code>// IWYU pragma: keep</code> to keep it in place. Files with conditional directives, quoted includes or computed includes skip removal.</p>
+        <p>In Zig, ZLS groups and sorts imports, changes never-mutated locals to <code>const</code> and adds discards such as <code>_ = n; // autofix</code> for unused values. Keep the marker so ZLS can remove the discard once you use the value.</p>
+        <p><b>Build</b> shows compiler messages. <b>Compile…</b> and <b>LLVM…</b> mark separate stages of a Zig build. <b>Checked</b> means a check passed and <b>Built</b> means a build succeeded. Hover over the tab for the full status and exact error and warning counts, even when the tab shows <b>999+</b>.</p>
+        <p><b>Output</b> shows program output and runtime warnings. <b>Input…</b> means the program is waiting for input. An arrow before a signal name means it was sent. Click an underlined location such as <code>main.c:4:9</code> to jump to line 4, column 9.</p>
+        <p>In <b>Editor settings → Output scrolling</b>, choose how the next run scrolls. <b>Follow and stay</b> keeps the last line visible. <b>Follow and return to top</b> goes back to the first line when the program stops. In either mode, scroll up to keep your place and back to the bottom to resume following. <b>Stay at top</b> leaves all scrolling to you.</p>
+        <p>On a phone, tap <b>Panels</b> to hide or restore the console and input. When the keyboard leaves little space, the panels hide temporarily so you can see the cursor. Panels you hid yourself stay hidden. On larger screens use the down arrow beside the input tabs and the up arrow in the editor. Your drafts stay intact. <b>Run</b> and manual <b>Check</b> reopen the panels.</p>
         <p>Scroll sideways to read long lines in <b>Output</b>. The purple <b>EOF</b> marker appears just after the last character, or on the next line if your program ends with a newline (<code>\n</code>). Copy leaves the marker out.</p>
 
         <h3>Arguments and input</h3>
@@ -291,24 +461,96 @@
         <p>Add files under <b>Files</b> or drag them onto the workspace. In Zig, use <code>@import("math.zig")</code> or <code>@embedFile("data.bin")</code>. In C and C++, use <code>#include "math.h"</code>. Extra source files are never compiled separately.</p>
 
         <h3>Editor and shortcuts</h3>
-        <p>Hover over a name for its type. By default, <code>Ctrl+Space</code> shows completions, <code>F12</code> opens a definition and <code>Alt+Left</code> takes you back. Use the keyboard button to search the command palette.</p>
+        <p>Hover over a name for its type. By default, <code>Ctrl+Space</code> shows completions, <code>F12</code> opens a definition and <code>Alt+Left</code> takes you back.</p>
+        <p>Occurrence highlighting, semantic colors and style warnings are on by default. Turn them off individually in <b>Editor settings → Symbols</b>. Standard and Vim remember their own choices.</p>
+        <p><b>Style warnings</b> appear in Build, inline and in Problems alongside compiler warnings. Click a location or press <kbd>F8</kbd> to jump to it. Turning off style warnings keeps compiler warnings visible.</p>
+        <p>Press <code>Ctrl+.</code> on a warning line to see available fixes. Zig can rename a function or mutable variable along with its references, or remove <code>./</code> from a file import. C and C++ can add braces to branches and loops. C++ can also remove a file-scope <code>using namespace std;</code> and qualify names. Undo reverses a whole fix.</p>
+        <p><code>Alt+O</code> searches symbols in the open file. <code>Alt+F12</code> opens a value’s type definition. <code>Shift+F12</code> finds references in loaded Zig files or the active C/C++ file and its resolved declarations. Choose a result to jump there.</p>
+        <p>Press <code>F2</code> on a name, enter an unused identifier and preview each change before applying it. Rename works in a single editable file, with C and C++ limited to the main draft. Press <code>Esc</code> to cancel.</p>
+        <p>Use the keyboard button or <code>Ctrl+Shift+P</code> to search commands, files, examples and offline documentation. Choose <b>Examples</b> to browse the current language by name or group. Try <code>Rainfall chart</code> in C++, <code>man 2 read</code> in C or <code>ArrayList.append</code> in Zig.</p>
+        <p>In <b>Editor settings</b>, choose <b>Protected</b> to browse built-in shortcuts for the current editing mode. Search for a context like <b>Suggestions</b> or <b>Debugger memory</b>. Use <b>Press keys to find</b> to look up a shortcut without running it.</p>
+        <p>In Vim, search for <b>text objects</b>. Try <code>dip</code> to delete a paragraph, <code>ciW</code> to change a whitespace-separated word, <code>da[</code> to delete a bracketed expression or <code>vi{</code> to select the contents of a block.</p>
+        <p>In <b>Editor settings → Vim</b>, choose a preset to change default keys, Leader, timeout and line numbering. Starred changes stay in place and take priority. Check <b>Conflicts</b> for overlapping shortcuts. <b>Reset mode</b> clears your Vim changes and keeps the chosen preset.</p>
+        <p><b>AstroNvim</b> is the default Vim preset. Use <code>Space Space</code> or <code>Space fC</code> for commands, <code>Space ff</code> for Quick open, <code>Space e</code> for Files and <code>Space lf</code> for formatting.</p>
+        <p>In Normal mode, try <code>K</code> or <code>gh</code> for symbol information and <code>gd</code> for definition. AstroNvim also offers <code>gy</code> for type definition, <code>grr</code> for references, <code>grn</code> for rename and <code>gra</code> for quick fixes. Use <code>gcc</code> to toggle a line comment, or select two lines with <code>Vj</code> and press <code>gc</code>.</p>
+        <p>In <b>LazyVim</b>, <code>Space Space</code> opens files and <code>Space sC</code> opens commands. In <b>NvChad</b>, <code>Space fm</code> formats and <code>Space rn</code> toggles relative numbers. In <b>kickstart.nvim</b>, <code>Space sf</code> finds files and <code>Space f</code> formats.</p>
+        <p>For Quick open, use <code>Space f</code> in <b>LunarVim</b>, <code>Space pf</code> in <b>SpaceVim</b>, <code>,j</code> in <b>amix/vimrc</b> or <code>\f</code> in <b>Vim / Neovim</b>. With Space as Leader, <code>\\</code>, <code>\f</code> and <code>\e</code> also open the palette, Quick open and Files.</p>
+        <p>In Normal or Visual mode, hold Leader to keep grouped hints open. Use <code>Page Up</code> and <code>Page Down</code> to scroll or <code>Esc</code> to cancel. <b>Relative line numbers</b> show distances from the current line. Insert mode always shows absolute numbers.</p>
+        <p>In every Vim preset, press Leader then <code>m</code> to look up the symbol under the cursor. In C and C++, use Leader then <code>dm</code> for Linux man pages or <code>dc</code> for cppreference. In Zig, use <code>dz</code> after Leader for the standard library or <code>dl</code> for the language reference.</p>
+        <p>To open a page by name, try <code>:Man 2 read</code>, <code>:Cpp printf</code>, <code>:Cpp std::vector</code>, <code>:Zig std.debug.print</code> or <code>:Zig defer</code>. Search for <b>Documentation</b> in <b>Editor settings → Vim</b> to see shortcuts for every language, including protected commands and aliases.</p>
+        <p>In Vim, <code>Ctrl+N</code> and <code>Ctrl+P</code> move through search results and autocomplete suggestions. Use the arrow keys if your browser takes those shortcuts. In Files, press <code>q</code> to return to the editor.</p>
+        <p>The compiler’s reference pages share one read-only tab. Manuals opened from the roadmap and attached books have their own tabs. Use <b>←</b> and <b>→</b> or <code>Alt+Left</code> and <code>Alt+Right</code> to revisit pages and headings. In Vim Normal mode, go back with <code>Ctrl+O</code> or <code>Shift+Tab</code> and forward with <code>Ctrl+I</code> or <code>Tab</code>. At the top of a library index, <code>Tab</code> focuses the alphabet.</p>
+        <p>In Vim, try <code>yiw</code> to yank a word, <code>yy</code> for a line or <code>y</code> for a Visual selection. The copied text briefly lights up.</p>
+        <p>Choose <b>Return to source</b> beside the arrows, press <code>Alt+Q</code> or use <code>Space q</code> in Vim Normal mode to jump straight back to code. <b>Forward</b> resumes the last page. Press <code>q</code> in Vim Normal mode on an article to close the tab and clear its documentation history.</p>
+        <p>Parameter hints highlight the active argument. Choose <b>ⓘ</b> for documentation. Press <code>Esc</code> or choose <b>×</b> to dismiss the hint while you edit that call. <code>Ctrl+Shift+Space</code> brings it back with details.</p>
+        <p>On a phone, tap <b>Suggest</b> for suggestions and tap a row to insert it. Hold a name or put the cursor on it and tap <b>Info</b> for symbol information.</p>
+        <p>Tap <b>Keys</b> and swipe sideways for Tab, indentation, arrows, undo, redo and bracket pairs. Vim also has <b>i</b> and <b>Esc</b>. Tap <b>Tools</b> to switch back. Each mode remembers your choice under <b>Editor settings → Touch controls</b>.</p>
+        <p>In a snippet, tap another highlighted field or use <b>Previous</b> and <b>Next</b>. Tap <b>Done</b> to keep your edits and finish.</p>
         <p>Type <code>switch</code> or <code>for</code> inside a function and choose a <b>Snippet</b>. In Standard, accept with <code>Tab</code> or <code>Enter</code>. In Vim Insert mode, preview with <code>Tab</code> or <code>Shift+Tab</code> and accept with <code>Enter</code>. Type over the selected field, then move between fields with <code>Tab</code> and <code>Shift+Tab</code>. Press <code>Esc</code> to finish.</p>
-        <p>In <b>Editor settings → Autocomplete</b>, choose whether to show snippets and whether Tab cycles suggestions. Each mode remembers its own choices.</p>
-        <p>Open <b>Editor settings</b> with the gear to choose <b>Standard</b> or <b>Vim</b>. Search by action or choose <b>Press keys to find</b> to look up a shortcut. Select an editable shortcut to change it or use <b>+</b> to add one. An orange star marks a change from the default.</p>
+        <p>In <b>Editor settings → Autocomplete</b>, choose whether to show snippets and whether Tab cycles suggestions. Each mode remembers its own choices. When a Zig completion adds parentheses, it leaves the arguments empty for you to type.</p>
+        <p>Open <b>Editor settings</b> with the gear to choose <b>Standard</b> or <b>Vim</b>. Search by action or choose <b>Press keys to find</b> to look up a shortcut. Select an editable shortcut to change it or use <b>+</b> to add one. An orange star marks a custom setting.</p>
 
         <h3>Zig reference</h3>
-        <p>Hover over a name or press <b>K</b> in Vim Normal mode. In <b>Resolved type</b>, click any part of a path. In <code>std.Io.File.Writer</code>, choose <code>File</code> for the <code>std.Io.File</code> documentation. Project names jump to their definitions. <b>Alt+Left</b> takes you back.</p>
+        <p>Hover over a name or press <b>K</b> or <b>gh</b> in Vim Normal mode. In <b>Resolved type</b>, click any part of a path. In <code>std.Io.File.Writer</code>, choose <code>File</code> for the <code>std.Io.File</code> documentation. Project names jump to their definitions. <b>Alt+Left</b> takes you back.</p>
         <p><code>type std.Io.Writer</code> names the type itself. A pointer to a writer shows <code>*std.Io.Writer</code>. Inlay hints keep the short names.</p>
+        <p>Zig suggestions use the playground’s WASI target and threading mode. ZLS follows simple <code>comptime</code> arguments, type reflection and integer calculations. For example, <code>try reader.peekArray(1 &lt;&lt; 2)</code> gives <code>*[4]u8</code>.</p>
+        <p>Hover and inlay hints show common numeric types and the sizes of enums, arrays and vectors. ZLS follows constant indices in small arrays, tuples and strings, and known lengths through concatenation. It may omit a hint if it cannot evaluate a constant slice bound. Left shifts use the operand’s integer width.</p>
+        <p>Indexing a slice of vectors or negating a boolean vector with <code>!</code> keeps the vector type. Pointers to vector elements show the vector length and lane index in <code>align</code>.</p>
+        <p>Hints track pointer qualifiers through slice fields, <code>.?</code> and <code>try</code>. Indexing, slicing and pointer arithmetic can weaken alignment and drop <code>allowzero</code> at a known nonzero offset. An unknown explicit alignment appears as <code>align(?)</code>.</p>
+        <p>Runtime branches use a common type and preserve a shared sentinel. ZLS compares known errors, enum tags and types, and checks the context of <code>@inComptime()</code>. For nested optionals, <code>orelse</code> checks only the outer optional. Unresolved branches can leave several alternatives or an unknown type.</p>
+        <p>For a string literal, <code>.ptr</code> and slices that reach the end keep the zero sentinel. With <code>const text = "abcd";</code>, <code>text[1..4]</code> has type <code>*const [3:0]u8</code> and <code>text.ptr[1..]</code> stays a many-item pointer of type <code>[*:0]const u8</code>.</p>
+        <p>Hover shows up to six distinct types. <code>...</code> means the list was shortened. Use <b>Check</b> to confirm the compiler’s choice.</p>
         <p>Open <b>Reference</b> for the Zig language manual. Select a heading in <b>Contents</b>, use Find or navigate the rendered page with Vim. Both references work offline after the playground loads.</p>
         <p>Choose <b>Zig std</b> to search for a name like <code>ArrayList.append</code>. Choose <b>Source</b> to see its implementation. The library covers all Zig targets, so some entries require a different platform.</p>
 
         <h3>C and C++ reference</h3>
-        <p>Hover over a header in a <code>#include</code> line or press <b>Ctrl+I</b> (<b>K</b> in Vim). Try <code>&lt;stdio.h&gt;</code> for the C reference and <code>stdio(3)</code>, or <code>&lt;vector&gt;</code> for the C++ synopsis. Choose <b>Go to definition</b> to read the header itself.</p>
-        <p>Use the language menu to choose a standard. The <b>Supports</b> example lists available headers and functions. Open <b>Reference</b> to search the library or Linux <b>Man pages</b>. Choose <b>Home</b> beside <b>Jump to function</b>, then select a letter to jump to that section. The C++ index has separate rows for <code>std::</code> and global names.</p>
+        <p>Hover over a header in a <code>#include</code> line or press <b>Ctrl+I</b> (<b>K</b> or <b>gh</b> in Vim). Try <code>&lt;stdio.h&gt;</code> for the C reference and <code>stdio(3)</code>, or <code>&lt;vector&gt;</code> for the C++ synopsis. Choose <b>Go to definition</b> to read the header itself.</p>
+        <p>The <b>Supports</b> example lists available headers and functions. Open <b>Reference</b> to search the library or Linux <b>Man pages</b>. Choose <b>Home</b> beside <b>Jump to function</b>, then select a letter to jump to that section. The C++ index has separate rows for <code>std::</code> and global names.</p>
         <p>Switch between the standard and <b>Man pages</b> to look up the same function when both collections cover it. Click an underlined number to jump between a declaration and its description. Press <b>Enter</b> to follow the highlighted link. Declarations from other editions appear separately.</p>
         <p>Choose <b>Contents</b> to jump to a section, or use Find or Vim search within the article. Follow links such as <code>write(2)</code> to other manuals. Press <b>Alt+Left</b> to return to your previous position.</p>
         <p>Both collections work offline once the playground loads. Some Linux functions work differently in the playground’s WASI runtime or are unavailable here.</p>
 
+        <h3>Debugger</h3>
+        <p>Try <b>Threads → Debug two workers</b>. Set breakpoints on the two statements marked <b>BREAK</b>. Compare the workers’ packets, step into <code>twice</code> and watch the second worker wait while the first holds the mutex.</p>
+        <p>The debugger supports C, C++ and Zig. Click a line number or press <b>F9</b> in any source file, including project headers, imported Zig files and read-only library sources. Start <b>Debug</b> with <b>Ctrl+Alt+Enter</b>. A stop opens the matching file. Blank lines normally stop at the next statement. At the end of a block, a breakpoint can stop on the closing brace or the preceding statement. Hover over the dot or open <b>Breakpoints</b> to see the stop line. Gray markers have no executable location in this build. With no resolved breakpoints, Debug stops near the start of main. Debug uses the current source without formatting it.</p>
+        <p>With threads enabled and a source breakpoint set, automatic checks prepare the next <b>Debug</b> build. <b>Run</b> and manual <b>Check</b> use a separate build. A cached time shows how long the original compilation took.</p>
+        <p>Hover a line and click the green arrow in the gutter, or press <b>Alt+F9</b> to run to the cursor. Only the selected thread resumes. The thread selector shows why and where the thread stopped. An earlier stop cancels the target and shows the interrupted destination. Your breakpoints stay in place.</p>
+        <p>Editing the main draft disables stepping, running to the cursor and jumping to stack frames. <b>Continue</b> still runs the original build. Undo your edits to resume stepping or choose <b>Restart Debug</b> to run the edited draft. Source breakpoints carry over. Pins and data breakpoints clear when the run ends.</p>
+        <p><b>Next</b> (F10) steps over calls on the selected thread. <b>In</b> enters the next call with debug information, including calls inside a C or C++ macro. A green underline marks the next call when it’s known. Dotted underlines show other calls you can choose. Fully inlined code has no separate frame.</p>
+        <p>Click an underlined name or put the cursor on it and press <b>F7</b> to enter that call. Elsewhere, F7 works like <b>In</b>. Earlier calls run normally and breakpoints still apply. If a branch skips your choice, execution advances to the next statement. Ctrl+click (Cmd+click on Mac) still opens a definition.</p>
+        <p><b>Out</b> (Shift+F7) pauses back on the call line. Choose another remaining call or use <b>Next</b> to step over the rest. After the last call, <b>In</b> is disabled. <b>Out</b> is disabled in a <code>noreturn</code> function or when there is no caller to return to.</p>
+        <p>After <b>Out</b>, inline values show what completed calls returned. Hover a result to inspect its type and fields. Results with unavailable type or location information are omitted.</p>
+        <p><b>Continue</b> (Ctrl+F10) resumes the selected thread. <b>Pause</b> stops it at the next instrumented statement. <b>Kill</b> ends the entire run.</p>
+        <p>In C and C++, call <code>pthread_setname_np(pthread_self(), "reader")</code> from <code>&lt;pthread.h&gt;</code> to show a label such as <b>T1 (reader)</b>. Children inherit the name. An empty name restores the plain thread ID.</p>
+        <p>Other running threads can still change shared data. If a paused thread holds a lock, resume the owner or choose <b>Continue all</b> beside the thread selector to resume every paused thread.</p>
+        <p>The debugger opens beside the editor or below it on smaller screens. Drag the divider to resize it. Choose <b>Expand debugger</b> to fill the work area. Switch between Variables, Map, Memory and Breakpoints without leaving the expanded view. Press <b>Esc</b> or choose <b>Restore split view</b> to return to the editor. <b>Debug</b> hides or shows the panel while you work with Build, Output, Arguments or Standard input. Jumping to a breakpoint, stack frame, writer or owner also reveals the editor.</p>
+        <p><b>Map</b> shows the selected frame’s variables and live allocations. Choose an object or click its card, then use <b>Follow</b> to visit its target. A dashed arrow means the pointer carries no length. A bracket marks a slice or span. When the map gets busy, select an object to see its connections.</p>
+        <p>Drag to pan and use the wheel, pinch or <b>+ / −</b> to zoom. On the focused map, arrow keys pan, <b>Enter</b> follows a pointer, <b>Backspace</b> goes back and <b>0</b> fits everything. Zoom into fields and values, or enter an <b>Index</b> to jump into a large array or byte buffer.</p>
+        <p>Zig’s <code>std.heap.ArenaAllocator</code> and C++’s <code>std::pmr::monotonic_buffer_resource</code> group objects by backing block. Released objects disappear. A reset can keep empty blocks available for reuse. Custom arenas, including C arenas, can report their blocks and objects with <code>playground_debug_arena</code>.</p>
+        <p><b>Memory</b> opens the selected address. Enter a decimal or <code>0x</code> hexadecimal address within program memory. Invalid entries leave the current view and history intact. Colored bands group the bytes of each known field, array element or padding gap. Hover or tap a byte or select its label to see the field path, type and byte range. Unavailable layouts leave the bytes unmarked.</p>
+        <p>Read character buffers as UTF-8 in <b>Variables</b>, hovers, pins, <b>Map</b> and write comparisons. Expand a buffer for individual bytes. Previews show up to 96 bytes. C strings end at the first NUL. Slices and spans keep embedded NULs.</p>
+        <p><b>Memory</b> shows text starting at the displayed address. Select a range to see every byte as text, including escaped control characters.</p>
+        <p>Click a byte or ASCII character to open the <b>Value interpreter</b>. Select a width and byte order. Arrow keys move, Shift+arrows extend or shrink the selection and right-click lets you break on writes. Use <b>Follow</b> for a 32-bit address. The arrows beside Address restore your selection, width and byte order.</p>
+        <p>Hover a variable, field or literal array index, or press <b>Ctrl+I</b> (Vim <b>K</b> or <b>gh</b>) to inspect it in the selected frame. Live values appear when the debugger can match the declaration. Choose <b>Pin</b> here or right-click an addressable row in Variables when write tracking is available. Pins stay with their original thread. Use <b>⋯</b> on a pin for actions and <b>×</b> to remove it. A pinned local shows <b>Out of scope</b> when its call returns.</p>
+        <p><b>Variables</b> lists the selected thread’s call stack, newest first. <b>#0</b> is the paused call and <b>#1</b> called it. Click a heading to show or hide its arguments and locals. Keep several frames open to compare them. <b>View</b> jumps to the source without changing which frames are open. Use <b>View caller</b> or <b>View callee</b> from the command palette in any tab. Thread locals and globals appear below the stack, grouped by source file.</p>
+        <p><b>Thread locals</b> shows the selected thread’s own storage. Compare <code>last_input</code> in <b>Debug two workers</b>. T1 has 12 and T2 has 22. Main has 0. All three share the same <code>total</code>.</p>
+        <p>The highlighted statement is about to run. A local appears at its declaration. An <b>amber ring</b> marks uninitialized storage and shows its current contents. Step over the pointer write in <b>Threads → Debug two workers</b> to see the ring clear. Taking an address alone leaves the ring in place. A write of the same value still counts. A partially written record or array shows how many data bytes have been written, excluding known padding. Expand it to inspect all fields or elements. The debugger uses source locations when it cannot track the storage directly.</p>
+        <p>Right-click a variable, field or array element and choose <b>Break on write</b>. Any thread that writes those bytes pauses immediately after the write, even if the value stayed the same. The highlighted line shows where the write happened. Only values with a known runtime address and size can be watched.</p>
+        <p><b>Before</b> and <b>After</b> stay fixed even when the owner is running or waiting. Watch a whole record or array to compare named fields or elements. Gold marks every row the store touched, including repeated writes. Green marks changed values. Hover a row for its type and address.</p>
+        <p>In <b>Threads → Debug two workers</b>, watch <code>packet</code> at <b>BREAK 1</b>. In Zig and C++20 or later, also watch <code>window</code>. One store touches <code>samples[2]</code> in the packet and <code>[1]</code> in the slice or span. A whole-view watch follows the pointer and length as well as the elements. Unknown bytes appear in hexadecimal.</p>
+        <p>Scroll the comparison table to inspect the whole record, array, slice or span. Use <b>‹</b> and <b>›</b> to step between written rows, including unchanged values. <b>«</b> and <b>»</b> jump to the first and last. Click the counter or <b>Show write</b> to return to the selected row. None of these controls resumes execution.</p>
+        <p>Choose <b>Writer</b> to see the store or <b>Owner</b> to select the thread whose variable was written. A paused owner opens at the owning frame when known. For a running or waiting owner, Debug jumps to the declaration when available. Neither button changes which threads are paused. Shared globals have no single owner.</p>
+        <p>Watches marked <b>Until scope exit</b> disappear when the local leaves its block or the function returns. Without block information they last until the function returns. Other watches follow the address until removed or the run ends. Right-click again or use <b>×</b> in <b>Breakpoints</b> to remove a watch.</p>
+        <p>Choose <b>Rearm on T1 only</b> to follow later calls and loop iterations on the named thread, or <b>Rearm on all threads</b> to follow the declaration everywhere. Any thread writing to a watched address still pauses. Switching threads leaves your choice in place. A thread-only watch ends when its thread exits.</p>
+        <p>Try <b>Threads → Watch peer writes</b>. Press F9 on the print line marked <b>ARM HERE</b>, start Debug and right-click <code>inbox</code> in T1. Continue after each stop. A full run gives 8 data stops for T1 only or 17 for all threads, including initializers and repeated writes of the same value.</p>
+        <p>Change <b>Auto-rearm</b> in <b>Breakpoints</b> to choose where to watch future instances. Each instance has its own address. Between instances, <b>Waiting for scope</b> means the old address is free to be reused. Rearming requires a known stack slot and an executable declaration site.</p>
+        <p>A <b>green bar</b> marks a value that changed since the preceding stop in that thread. Hover to compare the two values. Switching frames or threads preserves the comparison. <b>Memory</b> highlights individual bytes that changed.</p>
+        <p>Expand an array, Zig slice or C++ span in <b>Variables</b>. Longer collections scroll independently. Enter a zero-based <b>Index</b> and press Enter or <b>Go</b> to highlight an element. Long lists of named variables still use <b>Prev</b> and <b>Next</b>.</p>
+        <p>Click an address to open <b>Memory</b>. Gaps between known field offsets appear as padding.</p>
+        <p>Try Zig’s <b>Inline for and comptime</b> example. Break on a <code>for</code> or <code>while</code> header to see the incoming values, then on its closing brace for the result before the counter advances. Dashes mark unrolled loops. Check <b>Variables → Comptime</b> for the current captures.</p>
+        <p>Dots mark explicit <code>comptime</code> blocks. Break inside one to replay the snapshots Zig recorded during compilation. Step through the statements, drag the slider or use the arrows to go back and forward. Hover a highlighted value to see what changed. <b>Runtime</b> leaves the recording. From a paused thread use <b>Replay comptime</b> to reopen it. Dimmed branches have no separate runtime stop.</p>
+        <p>Use <b>In</b> at a C or C++ call such as <code>printf("%d", value)</code>. You can step through the bundled stdio source and set breakpoints there. Calls without source information step over.</p>
+        <p>In <b>I/O → Catch a signal</b>, set a breakpoint inside <code>receive</code>. Start <b>Debug</b> and press <b>Interrupt</b> when prompted. Select or step the <b>SIGINT handler</b> like any other thread. <b>Continue</b> lets it return. Restart to pick up source edits. Debug requires thread support and cross-origin isolation.</p>
         <h3>Runtime and limits</h3>
         <p>Zig uses Debug mode. C and C++ use Clang with checks for undefined behavior. All three languages use AddressSanitizer to catch memory errors. The <b>Output</b> bar shows the memory limit shared by all threads.</p>
         <p>The footer shows whether threads are available. In single-threaded mode, programs receive EOF immediately. For local use, start the playground with <code>python serve.py</code> to enable threads and interactive input.</p>
@@ -316,6 +558,32 @@
       </div>
     <section id="thirdParty" tabindex="-1" aria-labelledby="thirdPartyTitle">
       <h3 id="thirdPartyTitle">Third-party notices</h3>
+      <h4>Debugger</h4>
+      <details>
+        <summary><span>debugger-sh <small>0.4.2</small></span><code>MIT</code></summary>
+        <p>Includes the <a href="https://github.com/debugger-sh/engine" target="_blank" rel="noopener noreferrer">debugger-sh engine</a> with adapted JavaScript bindings and worker breakpoint handling.</p>
+        <pre>MIT License
+
+Copyright (c) 2026 Jacob Roberts-Baca
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.</pre>
+      </details>
       <h4>Documentation and artwork</h4>
       <details>
         <summary><span>cppreference <small>2025-02-09</small></span><code>CC BY-SA 3.0</code></summary>
@@ -523,6 +791,7 @@ SOFTWARE.
       </details>
       <details>
         <summary><span>LLVM <small>22</small></span><code>Apache 2.0 with LLVM exceptions</code></summary>
+        <p>The playground uses a custom build of YoWASP’s LLVM 22.1.6 with Clang, a WebAssembly-only LLD linker, the symbolizer and the C++ demangler.</p>
         <pre tabindex="0">LLVM-LICENSE.txt
 
 ==============================================================================
@@ -2005,7 +2274,7 @@ SUCH DAMAGE.
       <details>
         <summary><span>musl <small>WASI SDK 31.0</small></span><code>MIT and component notices</code></summary>
         <p>wasi-libc uses code from <code>libc-top-half/musl/</code> for standard C functions such as
-          <code>fopen()</code> and <code>printf()</code>. The notice below lists additional terms for individual parts of musl.</p>
+          <code>fopen()</code> and <code>printf()</code>. The debugger bundles selected stdio sources and objects from Zig 0.17.1’s musl and WASI libc trees, including the playground’s C23 print and scan changes. The notice below lists additional terms for individual parts of musl.</p>
         <pre tabindex="0">COPYRIGHT
 
 musl as a whole is licensed under the following standard MIT license:

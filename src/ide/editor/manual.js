@@ -132,7 +132,16 @@ export function attachManual(session) {
     else notify("Already at the first manual page.");
   }
 
-  CM.Vim.defineEx("Man", "Man", (_cm, { argString }) => openManual(argString));
+  // Keep Unix lookups in the roadmap tab while allowing CORE's library names.
+  CM.Vim.defineEx("Man", "Man", (_cm, { argString }) => {
+    const query = argString?.trim() ?? "";
+    if (
+      (session.language === "cpp" && query.startsWith("std::")) ||
+      (session.language === "zig" && !/^\d\w*\s/.test(query))
+    )
+      return session.lookupReference(query, true);
+    return openManual(query);
+  });
   wrapper.addEventListener("click", (event) => {
     if (
       !session.library?.manual ||

@@ -1241,3 +1241,15 @@
 #lab .prose button.localCopy {margin-left:.5em; font-size:12px;}
 #lab .prose button.bookCitation:hover {color:var(--accent-text)}
 #lab .prose button[data-book][hidden] {display:none}
+
+/* Preserve room for the paused line and variables on stacked screens. */
+@media (max-width: 820px) {
+  #lab[data-mode="split"]:has(#work.inspecting) #reader {
+    height: min(20dvh, 150px);
+  }
+}
+@media (max-width: 820px) and (max-height: 520px) {
+  #lab[data-mode="split"] #reader {
+    height: min(25dvh, 96px);
+  }
+}

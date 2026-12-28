@@ -41,6 +41,11 @@ export async function startEditor({
   }
   const {
     Playground,
+    readScalar,
+    viewLayout,
+    bufferText,
+    characterType,
+    SIGNALS,
     C_STANDARDS,
     DEFAULT_C_STANDARD,
     CPP_STANDARDS,
@@ -59,17 +64,41 @@ export async function startEditor({
     badge: $("buildStatus"),
   };
   const output = { tab: $("outputTab"), log: $("output"), badge: $("status") };
+  const compactStatus = {
+    "Loading compiler…": "Loading…",
+    "Preparing compiler…": "Init…",
+    "Starting compiler…": "Start…",
+    "Preparing libraries…": "Libs…",
+    "Compiling…": "Compile…",
+    "LLVM code generation…": "LLVM…",
+    "Using cached build…": "Cached",
+    "Loading debugger…": "Debug…",
+    "Load failed": "Load error",
+    "Checking…": "Check…",
+    "Check passed": "Checked",
+    "Check failed": "Check fail",
+    Succeeded: "Built",
+    "Build failed": "Failed",
+    "Waiting for input": "Input…",
+    "Comptime replay": "Replay",
+    "Trace complete": "Traced",
+  };
   let activeConsole = build;
   const programArgs = input("programArgs");
   function standardMenu(id, choices, initial) {
     const menu = $(id);
     for (const value of choices)
       menu.add(
-        new Option(value === "c2y" ? "C2y" : value.toUpperCase(), value),
+        new Option(
+          value === "c2y" ? "C2y" : value.toUpperCase(),
+          value,
+          value === initial,
+        ),
       );
     menu.value = initial;
     return menu;
   }
+  const previewStandards = new Set(["c2y", "c++26"]);
   const standards = {
     c: standardMenu("cStandard", C_STANDARDS, DEFAULT_C_STANDARD),
     cpp: standardMenu("cppStandard", CPP_STANDARDS, DEFAULT_CPP_STANDARD),
@@ -154,6 +183,13 @@ export async function startEditor({
     example = null,
     busy = false,
     waitingForInput = false;
+  let debugging = false,
+    debugState,
+    debugHighlight,
+    debugSnapshot,
+    debugRunLines;
+  let debugStale = false,
+    restartEdited = false;
   let sourceDoc,
     filePath = "",
     previewPath = "",
@@ -161,8 +197,12 @@ export async function startEditor({
     library = null;
   const workspace = $("workspace");
   if (!workspace) throw new Error("Missing editor workspace");
-  const mobile = matchMedia("(max-width:880px)");
-  const stackedIO = matchMedia("(max-width:640px)");
+  const mobile = matchMedia(
+    "(max-width:880px),(pointer:coarse) and (max-height:520px)",
+  );
+  const stackedIO = matchMedia(
+    "(width < 560px),(max-width:640px) and (height > 520px)",
+  );
 
   function words(list) {
     return Object.fromEntries(list.split(/\s+/).map((w) => [w, true]));
@@ -326,7 +366,7 @@ export async function startEditor({
       : /\.(?:[ch](?:pp|xx|[ch])?|inc|inl|tpp)$/i.test(path);
   const canQuery = () =>
     library
-      ? language === "zig" && !library.page && !library.book && !library.trace
+      ? language === "zig" && !library.page && !library.book
       : !filePath || (language !== "rs" && !binary && projectSource(filePath));
   // Treat the prefix and both colons of std::vector as part of the same
   // hover target. Clang needs the identifier's position to resolve the type.
@@ -342,7 +382,7 @@ export async function startEditor({
     return path ? start + path.lastIndexOf("::") + 2 : ch;
   }
   let latestQuery = 0;
-  async function languageQuery(method, pos) {
+  async function languageQuery(method, pos, extra = {}) {
     const id = ++latestQuery,
       doc = editor.getDoc();
     if (language === "cpp" && (method === "hover" || method === "definition"))
@@ -368,6 +408,7 @@ export async function startEditor({
         method,
         source: sourceDoc.getValue(),
         uri,
+        ...extra,
         snippets: method === "completion" && completionOptions().snippets,
         position: { line: pos.line, character: pos.ch },
       });
@@ -423,6 +464,7 @@ export async function startEditor({
     const { fields } = activeSnippet;
     activeSnippet = null;
     for (const group of fields) for (const mark of group) mark.clear();
+    if (touchEditor) updateTouchTools();
   }
   function moveField(step) {
     if (!activeSnippet) return false;
@@ -442,6 +484,7 @@ export async function startEditor({
       0,
     );
     if (next === fields.length - 1) finishSnippet();
+    else if (touchEditor) updateTouchTools();
     return true;
   }
   function insertSnippet(cm, { text, stops }, from, to) {
@@ -449,13 +492,14 @@ export async function startEditor({
     const base = cm.indexFromPos(from);
     cm.replaceRange(text, from, to, "complete");
     const pos = (i) => cm.posFromIndex(base + i);
-    const fields = stops.map((group) =>
+    const fields = stops.map((group, i) =>
       group.map(([a, b]) =>
         cm.markText(pos(a), pos(b), {
           inclusiveLeft: true,
           inclusiveRight: true,
           clearWhenEmpty: false,
           className: "snippetField",
+          attributes: touchEditor ? { "data-field": i } : undefined,
         }),
       ),
     );
@@ -466,6 +510,11 @@ export async function startEditor({
   // A Tab preview is a decoration. It never writes an include, changes the
   // draft sent to the compiler or adds an undo step.
   function completionMenu(cm, data) {
+    if (touchEditor)
+      CM.on(data, "shown", () => {
+        signaturePopup.hidden = true;
+        placePopup(touchHints, cm.getCursor());
+      });
     if (!completionOptions().cycle) return data;
     let active,
       mark,
@@ -632,7 +681,15 @@ export async function startEditor({
       return super.update({ ...measure, scrollHeight: 0 });
     }
   };
+  const touchEditor =
+    matchMedia("(pointer:coarse)").matches ||
+    CM.defaults.inputStyle === "contenteditable";
+  const touchHints = $("touchHints");
+  document.documentElement.classList.toggle("touchEditor", touchEditor);
   const editor = CM($("editor"), {
+    // CodeMirror's mobile contenteditable input blurs and refocuses to end
+    // composition. Keep one stable input while bracket bindings move the caret.
+    inputStyle: "textarea",
     scrollbarStyle: "overview",
     theme: "workbench",
     lineNumbers: true,
@@ -640,7 +697,7 @@ export async function startEditor({
     tabSize: 4,
     matchBrackets: true,
     selectionsMayTouch: true,
-    gutters: ["CodeMirror-linenumbers", "CodeMirror-foldgutter"],
+    gutters: ["debugGutter", "CodeMirror-linenumbers", "CodeMirror-foldgutter"],
     foldGutter: { foldOnChangeTimeSpan: 180 },
     foldOptions: {
       widget: "…",
@@ -654,6 +711,10 @@ export async function startEditor({
     hintOptions: {
       hint: hints,
       completeSingle: false,
+      container: touchEditor ? touchHints : null,
+      moveOnOverlap: !touchEditor,
+      paddingForScrollbar: !touchEditor,
+      updateOnCursorActivity: !touchEditor,
       extraKeys: {
         Tab: (cm, menu) =>
           menu.data.cycle ? menu.data.cycle(menu, 1) : menu.pick(),
@@ -691,6 +752,74 @@ export async function startEditor({
     },
   });
   editor.getInputField().id = "editorInput";
+  if (touchEditor) {
+    const field = editor.getInputField();
+    const pairing = () =>
+      editor.getOption("autoCloseBrackets") && !editor.getOption("readOnly");
+    // Soft keyboards can send beforeinput without a usable keydown/keypress.
+    // Reuse the editor's pair, skip, delete and indent bindings. Leave IME
+    // replacements, paste and unhandled characters to the native textarea.
+    field.addEventListener("beforeinput", (event) => {
+      if (!event.cancelable || event.isComposing || !pairing()) return;
+      const key = {
+        target: event.target,
+        preventDefault: () => event.preventDefault(),
+      };
+      if (
+        event.inputType === "insertText" &&
+        /^[()[\]{}'"]$/.test(event.data)
+      ) {
+        editor.triggerOnKeyPress({
+          ...key,
+          type: "keypress",
+          charCode: event.data.charCodeAt(0),
+        });
+      } else if (event.inputType === "deleteContentBackward") {
+        editor.triggerOnKeyDown({ ...key, type: "keydown", keyCode: 8 });
+      } else if (
+        event.inputType === "insertLineBreak" ||
+        event.inputType === "insertParagraph"
+      ) {
+        editor.closeHint();
+        editor.triggerOnKeyDown({ ...key, type: "keydown", keyCode: 13 });
+      }
+    });
+    // Firefox can deliver even a single bracket as non-cancelable composition
+    // text. Only pair a committed insertion at the original caret. Never
+    // rewrite a word being composed, a replacement or a selection.
+    let start;
+    field.addEventListener("compositionstart", () => {
+      start =
+        editor.somethingSelected() || editor.listSelections().length !== 1
+          ? null
+          : editor.getCursor();
+    });
+    field.addEventListener("compositionend", ({ data }) => {
+      const from = start,
+        pos = editor.getCursor();
+      start = null;
+      if (
+        !from ||
+        !pairing() ||
+        !editor.hasFocus() ||
+        data?.length !== 1 ||
+        from.line !== pos.line ||
+        from.ch + 1 !== pos.ch ||
+        editor.getRange(from, pos) !== data
+      )
+        return;
+      const next = editor.getLine(pos.line).charAt(pos.ch);
+      const close = { "(": ")", "[": "]", "{": "}" }[data];
+      if (")]}'\"".includes(data) && data === next) {
+        editor.replaceRange("", pos, CM.Pos(pos.line, pos.ch + 1), "*compose");
+      } else if (close && (!next || /[\s)\]}'":;>]/.test(next))) {
+        editor.operation(() => {
+          editor.replaceRange(close, pos, pos, "*compose");
+          editor.setCursor(pos);
+        });
+      }
+    });
+  }
   editor.on("swapDoc", finishSnippet);
   editor.on("changes", (cm, changes) => {
     if (
@@ -742,16 +871,63 @@ export async function startEditor({
       finishSnippet();
     }
     updateBrackets();
+    updateVimHint();
   });
   function normalMode() {
     if (vimEnabled) CM.Vim.handleKey(editor, "<Esc>");
   }
+  // CodeMirror has no yank event. At the register write the operator still
+  // has its exact selection, including separate ranges for a Visual block.
+  function setupYankHighlight() {
+    const registers = CM.Vim.getRegisterController(),
+      push = registers.pushText;
+    let marks = [],
+      timer;
+    function clear() {
+      if (!marks.length) return;
+      clearTimeout(timer);
+      editor.operation(() => {
+        for (const mark of marks) mark.clear();
+      });
+      marks = [];
+    }
+    registers.pushText = function (name, action, ...args) {
+      const result = push.call(this, name, action, ...args);
+      if (action !== "yank" || !vimEnabled) return result;
+      clear();
+      for (const range of editor.listSelections()) {
+        let from = range.from(),
+          to = range.to();
+        // :yank copies a line without selecting it first.
+        if (range.empty()) {
+          from = CM.Pos(from.line, 0);
+          to = CM.Pos(from.line, editor.getLine(from.line).length);
+        }
+        if (CM.cmpPos(from, to) < 0)
+          marks.push(editor.markText(from, to, { className: "yankHighlight" }));
+      }
+      timer = setTimeout(clear, 180);
+      return result;
+    };
+    editor.on("change", clear);
+    editor.on("swapDoc", clear);
+  }
+  setupYankHighlight();
   function setBindings(vim) {
     if (vim === vimEnabled) return;
     finishSnippet();
     editor.closeHint();
     normalMode();
     lessonApp.vim = vimEnabled = vim;
+    // The completion widget installs these only for the lifetime of its list.
+    const keys = editor.getOption("hintOptions").extraKeys;
+    if (vim) {
+      keys["Ctrl-N"] = "Down";
+      keys["Ctrl-P"] = "Up";
+    } else {
+      delete keys["Ctrl-N"];
+      delete keys["Ctrl-P"];
+    }
     editor.setOption("keyMap", vim ? "vim" : "default");
     $("vimMode").hidden = !vim;
     updateBrackets();
@@ -810,7 +986,7 @@ export async function startEditor({
     nav = "Navigation",
     filesGroup = "Files",
     issues = "Problems",
-    docs = "Library reference",
+    docs = "Documentation",
     view = "Panels and focus",
     app = "Playground";
   command(
@@ -823,6 +999,169 @@ export async function startEditor({
     "global",
     () => idle() || (runButton.disabled ? "Compiler loading" : ""),
   );
+  command(
+    project,
+    "debug",
+    "Start debugger or toggle inspector",
+    toggleDebug,
+    "Ctrl+Alt+Enter",
+    undefined,
+    "global",
+    () =>
+      language === "rs"
+        ? "Available for C, C++ and Zig"
+        : !interactive
+          ? "Requires a threaded build"
+          : !debugging && (busy || runButton.disabled)
+            ? "Compiler busy"
+            : "",
+  );
+  command(
+    project,
+    "debugBreakpoint",
+    "Toggle breakpoint",
+    () => toggleBreakpoint(editor.getCursor().line),
+    "F9",
+    undefined,
+    "editor",
+    () => (activeDebugPath() ? "" : "Open a source file"),
+  );
+  command(project, "debugClear", "Clear breakpoints", clearBreakpoints);
+  command(
+    project,
+    "debugClearData",
+    "Clear data breakpoints",
+    () => setWriteBreakpoints([]),
+    "",
+    undefined,
+    "global",
+    () =>
+      debugging && debugState?.dataBreakpoints?.length
+        ? ""
+        : "No data breakpoints",
+  );
+  command(
+    project,
+    "debugConsole",
+    "Hide debugger panel",
+    () => showDebugger(false),
+    "",
+    undefined,
+    "global",
+    () => (debugging ? "" : "Start debugging first"),
+  );
+  command(
+    project,
+    "debugExpand",
+    "Toggle expanded debugger",
+    toggleDebugSize,
+    "",
+    undefined,
+    "global",
+    () => ($("debugPane").hidden ? "Show the debugger first" : ""),
+  );
+  command(
+    project,
+    "debugMap",
+    "Show pointer and allocation map",
+    () => {
+      showDebugger(true);
+      debugView("debugMap");
+      $("mapCanvas").focus({ preventScroll: true });
+    },
+    "",
+    undefined,
+    "global",
+    () => (debugState?.map ? "" : "Pause a runtime thread first"),
+  );
+  command(
+    project,
+    "debugRestartEdited",
+    "Restart Debug with edited source",
+    restartEditedSource,
+    "",
+    undefined,
+    "global",
+    () => (debugStale && !restartEdited ? "" : "Edit the running source first"),
+  );
+  $("restartEdited").onclick = restartEditedSource;
+  command(
+    project,
+    "debugRunTo",
+    "Run to cursor",
+    () => runToLine(editor.getCursor().line),
+    "Alt+F9",
+    undefined,
+    "editor",
+    runToUnavailable,
+    "Continue this thread to the cursor or the first intervening stop.",
+  );
+  const debugActions = [
+    ["debugContinue", "Continue selected thread", "continue", "Ctrl+F10"],
+    ["debugOver", "Next (step over)", "stepOver", "F10"],
+    ["debugIn", "Step in", "stepIn", "F7"],
+    ["debugOut", "Step out", "stepOut", "Shift+F7"],
+    ["debugPause", "Pause selected thread", "pause", ""],
+    ["debugAll", "Continue all threads", "continueAll", ""],
+  ];
+  for (const [id, label, action, key] of debugActions) {
+    command(
+      project,
+      id,
+      label,
+      () =>
+        debugAction(
+          action,
+          action === "stepIn" ? cursorStepColumn() : undefined,
+        ),
+      key,
+      undefined,
+      "global",
+      () => debugUnavailable(action),
+      action === "stepIn"
+        ? "Enter the underlined call at the cursor, or the next call."
+        : "",
+    );
+    $(id).onclick = () => debugAction(action);
+  }
+  for (const [id, label, offset] of [
+    ["debugCaller", "View caller", 1],
+    ["debugCallee", "View callee", -1],
+  ]) {
+    command(
+      project,
+      id,
+      label,
+      () => viewDebugFrame(debugState.frame + offset),
+      "",
+      undefined,
+      "global",
+      () =>
+        debugStale
+          ? "Restart Debug after editing"
+          : debugging && debugState?.frames?.[debugState.frame + offset]
+            ? ""
+            : "No adjacent stack frame",
+    );
+  }
+  for (const [id, label] of [
+    ["debugReplay", "Replay Zig comptime"],
+    ["traceBack", "Previous comptime snapshot"],
+    ["traceNext", "Next comptime snapshot"],
+    ["traceRuntime", "Return to runtime"],
+  ]) {
+    command(project, id, label, click(id), "", undefined, "global", () => {
+      if (!debugging || !debugState?.trace) return "No recorded snapshots";
+      if (debugStale && id !== "traceRuntime")
+        return "Restart Debug after editing";
+      if (id === "traceRuntime" && debugState.trace.only)
+        return "No runtime entry point";
+      if (id === "debugReplay")
+        return $(id).hidden ? "Pause a runtime thread first" : "";
+      if (debugState.trace.index < 0) return "Open the comptime trace first";
+      return $(id).disabled ? "End of the trace" : "";
+    });
+  }
   command(
     project,
     "check",
@@ -886,7 +1225,7 @@ export async function startEditor({
     "Show symbol information",
     () => keyboardHover(editor.getCursor()),
     "Ctrl+I",
-    "K",
+    "K|gh",
     "editor",
     assistance,
   );
@@ -900,15 +1239,70 @@ export async function startEditor({
     "editor",
     assistance,
   );
+  const projectAssistance = () =>
+    language === "rs"
+      ? "Available for C, C++ and Zig"
+      : library
+        ? "Open a project source file"
+        : assistance();
+  command(
+    code,
+    "typeDefinition",
+    "Go to type definition",
+    () => definitionAt(editor.getCursor(), null, "typeDefinition"),
+    "Alt+F12",
+    "grt|Leader t|Alt+F12",
+    "editor",
+    projectAssistance,
+  );
+  command(
+    code,
+    "references",
+    "Find references",
+    () => pick("references"),
+    "Shift+F12",
+    "grr|Leader lr|Shift+F12",
+    "editor",
+    projectAssistance,
+  );
+  command(
+    code,
+    "symbols",
+    "Go to symbol",
+    () => pick("symbols"),
+    "Alt+O",
+    "Leader s|Alt+O",
+    "editor",
+    projectAssistance,
+  );
+  command(
+    code,
+    "renameSymbol",
+    "Rename symbol",
+    renameSymbol,
+    "F2",
+    "grn|Leader rn|F2",
+    "editor",
+    () =>
+      idle() ||
+      writable() ||
+      projectAssistance() ||
+      (language !== "zig" && filePath ? "Open the main source" : ""),
+    "Preview changes in the current file",
+  );
   command(
     code,
     "signature",
     "Show parameter hints",
-    scheduleSignature,
+    () => {
+      if (touchEditor) editor.closeHint();
+      scheduleSignature(true);
+    },
     "Ctrl+Shift+Space",
     undefined,
     "editor",
     () => writable() || assistance(),
+    "Reopen parameter hints with documentation. Esc dismisses hints for the current call.",
   );
   command(
     code,
@@ -1030,10 +1424,10 @@ export async function startEditor({
   command(
     issues,
     "lineIssues",
-    "Problems on this line",
+    "Problems on this line and quick fixes",
     () => pick("lineIssues"),
     "Ctrl+.",
-    "Leader ld|Ctrl+.",
+    "gra|Leader ld|Ctrl+.",
     "editor",
     () => (library || binary ? "Open a project source file" : ""),
   );
@@ -1063,6 +1457,60 @@ export async function startEditor({
     undefined,
     "global",
   );
+  // Keep every collection in the shortcut guide, even when the editor is
+  // showing a language that uses a different reference package.
+  const docShortcuts = {
+    docMan: [
+      "man",
+      "dm",
+      "Search Linux man pages",
+      "C and C++ · Try read(2) or printf(3)",
+    ],
+    docCpp: [
+      "library",
+      "dc",
+      "Search C/C++ reference",
+      "C and C++ · cppreference for the selected standard",
+    ],
+    docZig: [
+      "std",
+      "dz",
+      "Search Zig standard library",
+      "Zig · Try std.debug.print",
+    ],
+    docLangref: [
+      "langref",
+      "dl",
+      "Open Zig language reference",
+      "Zig · Use / to search the document in Vim",
+    ],
+  };
+  function docUnavailable(collection) {
+    if (language === "rs")
+      return "Switch to C, C++ or Zig to open this reference.";
+    const zig = collection === "std" || collection === "langref";
+    if (zig === (language === "zig")) return "";
+    return zig
+      ? "Switch to Zig to open this reference."
+      : "Switch to C or C++ to open this reference.";
+  }
+  for (const [id, [collection, keys, label, note]] of Object.entries(
+    docShortcuts,
+  )) {
+    command(
+      docs,
+      id,
+      label,
+      () => lookupDoc(collection),
+      "",
+      "Leader " + keys,
+      "global",
+      () => docUnavailable(collection),
+      note,
+    );
+  }
+  const relevantCommand = (a) =>
+    !Object.hasOwn(docShortcuts, a.id) || !a.unavailable();
   command(
     docs,
     "refBack",
@@ -1084,12 +1532,26 @@ export async function startEditor({
     () => ($("refForward").disabled ? "No later article" : ""),
   );
   command(
+    docs,
+    "returnToSource",
+    "Return to source",
+    returnToSource,
+    "Alt+Q",
+    "Leader q|Alt+Q",
+    "reference",
+    () => (library?.page ? "" : "Open a reference page"),
+    "Go directly to code. Forward resumes this page.",
+  );
+  command(
     edit,
     "comment",
     "Toggle comment",
-    () => editor.execCommand("toggleComment"),
+    () => {
+      editor.execCommand("toggleComment");
+      if (editor.state.vim?.visualMode) normalMode();
+    },
     "Ctrl+/",
-    "Leader /|Ctrl+/",
+    "gcc|gc|Leader /|Ctrl+/",
     "editor",
     writable,
   );
@@ -1141,7 +1603,7 @@ export async function startEditor({
     "Quick open",
     () => pick("quick"),
     "Ctrl+P",
-    "Leader f",
+    "Leader ff",
   );
   command(
     filesGroup,
@@ -1217,14 +1679,30 @@ export async function startEditor({
   );
   command(filesGroup, "copy", "Copy source", click("copy"));
   command(view, "toggle", "Toggle sidebar", click("toggle"), "", "Leader b");
+  command(view, "panels", "Toggle bottom panels", togglePanels, "", "Leader p");
   command(
     view,
-    "panels",
-    "Toggle bottom panels",
-    () => showPanels(workspace.classList.contains("panelsHidden")),
+    "relativeNumbers",
+    "Toggle relative line numbers",
+    () => setVimOption("relative", !vimOptions.relative),
     "",
-    "Leader p",
+    "",
+    "editor",
+    () => (vimEnabled ? "" : "Choose Vim editing mode"),
   );
+  if (touchEditor)
+    command(
+      view,
+      "codingKeys",
+      "Toggle coding keys",
+      () => {
+        setModeOption("touch", "codingKeys", !modeOptions("touch").codingKeys);
+      },
+      "",
+      undefined,
+      "editor",
+      writable,
+    );
   const panelTargets = [
     ["editor", "Editor"],
     ["programArgs", "Arguments"],
@@ -1261,13 +1739,14 @@ export async function startEditor({
     "global",
     () => ($("eof").disabled ? "Input closed" : ""),
   );
+  const doubleLeader = "Leader <Leader>";
   command(
     app,
     "commands",
     "Command palette",
     () => pick("commands"),
     "Ctrl+Shift+P",
-    "Leader :|Ctrl+Shift+P",
+    doubleLeader + "|Leader :|Ctrl+Shift+P",
   );
   command(
     app,
@@ -1320,22 +1799,32 @@ export async function startEditor({
     action.invoke();
   }
 
-  // Protected entries are documentation and reservations, never editable actions.
-  // Keep native Vim commands as sequences so K and k remain distinguishable.
+  // A read-only lesson doesn't claim a binding. Reserve keys explicitly for all
+  // actions or one action scope, independently of how the guide groups them.
   const lessons = [];
-  function teach(group, context, rows, mode = "both") {
-    for (const [label, keys, note, when] of rows)
+  function teach(group, context, rows, mode = "both", reserve = "") {
+    for (const [label, keys, note, when] of rows) {
+      // An array can include a literal pipe, as in Vim's 42| motion.
       lessons.push({
         group,
         context,
         label,
-        keys: keyList(keys),
+        keys: Array.isArray(keys) ? keys : keyList(keys),
         note,
         when,
         mode,
+        reserve,
         locked: true,
       });
+    }
   }
+  teach(code, "Editor", [
+    [
+      "Go to definition with the mouse",
+      "Ctrl+Click|Cmd+Click",
+      "Use Cmd on macOS.",
+    ],
+  ]);
   teach(
     "Text editing",
     "Editor",
@@ -1358,9 +1847,36 @@ export async function startEditor({
       ["Scroll by page", "PageUp|PageDown"],
     ],
     "standard",
+    "all",
   );
+  const selectionKeys = [
+    [
+      "Move one line up or down",
+      "Ctrl+Up|Ctrl+Down",
+      "On macOS these move to the document boundaries.",
+    ],
+    ["Select by word", "Ctrl+Shift+Left|Ctrl+Shift+Right"],
+    ["Select to line start or end", "Shift+Home|Shift+End"],
+    ["Select to document start or end", "Ctrl+Shift+Home|Ctrl+Shift+End"],
+    ["Extend selection by a page", "Shift+PageUp|Shift+PageDown"],
+    ["Delete previous character", "Backspace|Shift+Backspace"],
+    ["Delete next character", "Delete"],
+  ];
+  teach("Text editing", "Editor", selectionKeys, "standard");
+  teach("macOS editing", "Standard or Vim Insert", [
+    ["Move to line start or end", "Cmd+Left|Cmd+Right"],
+    ["Move to document start or end", "Cmd+Up|Cmd+Down"],
+    ["Delete to line start or end", "Cmd+Backspace|Cmd+Delete"],
+    [
+      "Delete previous or next word",
+      "Alt+Backspace|Alt+Delete",
+      "Alt is Option on Mac.",
+    ],
+  ]);
   teach("Context controls", "Suggestions", [
     ["Select suggestion", "Up|Down"],
+    ["First or last suggestion", "Home|End"],
+    ["Page through suggestions", "PageUp|PageDown"],
     ["Accept suggestion", "Enter|Tab", "", (options) => !options.cycle],
     ["Accept suggestion", "Enter", "", (options) => options.cycle],
     [
@@ -1376,7 +1892,8 @@ export async function startEditor({
     ["Finish editing fields", "Esc"],
   ]);
   teach("Context controls", "Find and replace", [
-    ["Find next or previous", "Enter|Shift+Enter"],
+    ["Find next or previous", "Enter|Shift+Enter", "In the Find field."],
+    ["Replace current match", "Enter", "In the Replace field."],
     ["Switch fields", "Tab|Shift+Tab"],
     ["Close Find", "Esc"],
   ]);
@@ -1384,13 +1901,82 @@ export async function startEditor({
     ["Submit draft during a run", "Enter"],
     ["Add a newline", "Shift+Enter"],
   ]);
-  teach("Context controls", "Library reader", [
+  teach(view, "Console and input tabs", [
+    [
+      "Switch tabs",
+      "Left|Right",
+      "Build and Output, or Arguments and Standard input.",
+    ],
+    ["First or last tab", "Home|End"],
+  ]);
+  teach(view, "Panel divider", [
+    [
+      "Resize the focused panel",
+      "Left|Right|Up|Down",
+      "Move the divider by 20 pixels.",
+    ],
+  ]);
+  teach(view, "Code overview · Minimap", [
+    ["Scroll by line", "Up|Down"],
+    ["Scroll by page", "PageUp|PageDown"],
+    ["Scroll to top or bottom", "Home|End"],
+  ]);
+  teach(view, "Workspace", [
+    [
+      "Dismiss the sidebar or restore bottom panels",
+      "Esc",
+      "Outside the Vim editor. Closes an open overlay first.",
+    ],
+  ]);
+  teach("Context controls", "Language and standard menus", [
+    ["Open menu or move through options", "Up|Down"],
+    ["First or last option", "Home|End"],
+    ["Select option", "Enter"],
+    ["Close menu", "Esc|Tab"],
+  ]);
+  teach("Context controls", "Signal menu", [
+    ["Previous or next signal", "Up|Down"],
+    ["Close menu", "Esc"],
+  ]);
+  teach("Context controls", "Debugger", [
+    ["Restore split view", "Esc"],
+    ["Jump to array index", "Enter", "In an index field."],
+  ]);
+  teach("Context controls", "Debugger memory", [
+    ["Move by one byte or one row", "Left|Right|Up|Down"],
+    ["Extend byte selection", "Shift+Left|Shift+Right|Shift+Up|Shift+Down"],
+  ]);
+  teach("Context controls", "Debugger map", [
+    ["Pan the map", "Left|Right|Up|Down"],
+    ["Pan three times faster", "Shift+Left|Shift+Right|Shift+Up|Shift+Down"],
+    ["Zoom in", "+|="],
+    ["Zoom out", "-"],
+    ["Fit all objects", "0"],
+    ["Previous map view", "Backspace"],
+    ["Follow pointer or focus selection", "Enter"],
+  ]);
+  teach(docs, "Library reader", [
     ["Move through symbols", "Up|Down"],
     ["Read selected symbol", "Enter"],
     ["Return to the document", "Esc"],
+    [
+      "Follow the link under the cursor",
+      "Enter",
+      "Formatted documentation pages",
+    ],
     ["Focus the alphabet at the top of an index", "Tab"],
     ["Jump to the focused letter", "Enter"],
   ]);
+  teach(
+    docs,
+    "Formatted documentation",
+    [
+      ["Scroll up or down", "Up|Down"],
+      ["Page forward or back", "Space|Shift+Space|PageDown|PageUp"],
+      ["Scroll to top or bottom", "Home|End"],
+    ],
+    "standard",
+  );
   teach("Context controls", "Command palette and Quick open", [
     ["Move through results", "Up|Down"],
     ["Choose result", "Enter"],
@@ -1401,15 +1987,21 @@ export async function startEditor({
     ["Go to diagnostic", "Enter"],
     ["Close list", "Esc"],
   ]);
-  teach("File explorer", "Files", [
-    ["Previous or next item", "Up|Down"],
-    ["Collapse or expand folder", "Left|Right"],
-    ["First or last item", "Home|End"],
-    ["Open file or toggle folder", "Enter"],
-    ["Return to editor", "Esc"],
-    ["Rename file or folder", "F2"],
-    ["Open file actions", "Shift+F10"],
-  ]);
+  teach(
+    "File explorer",
+    "Files",
+    [
+      ["Previous or next item", "Up|Down"],
+      ["Collapse or expand folder", "Left|Right"],
+      ["First or last item", "Home|End"],
+      ["Open file or toggle folder", "Enter"],
+      ["Return to editor", "Esc"],
+      ["Rename file or folder", "F2"],
+      ["Open file actions", "Shift+F10"],
+    ],
+    "both",
+    "global",
+  );
   teach(
     "File explorer",
     "Files",
@@ -1417,6 +2009,77 @@ export async function startEditor({
       ["Move through files", "j|k"],
       ["Collapse or expand folder", "h|l"],
       ["First or last item", "gg|G"],
+      ["Return to editor", "q"],
+    ],
+    "vim",
+  );
+  teach(
+    docs,
+    "Reference tab · Normal",
+    [
+      [
+        "Previous or next article",
+        "Ctrl+O|Ctrl+I",
+        "Includes jumps between code and documentation",
+      ],
+      [
+        "Close documentation tab",
+        "q",
+        "Clears article history. Return to source keeps it.",
+      ],
+    ],
+    "vim",
+  );
+  teach(
+    docs,
+    "Vim command line · Ex",
+    [
+      [
+        "Look up the symbol under the cursor",
+        ":Man|:man",
+        "Prefers a Unix manual in C and C++. In Zig, follows symbols and keywords.",
+      ],
+      [
+        "Open a Unix man page",
+        ":Man printf|:Man 2 read",
+        "C and C++ · The optional section goes before the name.",
+      ],
+      [
+        "Look up a C or C++ symbol",
+        ":Cpp|:cpp|:Cpp printf|:Cpp std::vector",
+        "Omit the name to search cppreference.",
+      ],
+      [
+        "Look up a Zig declaration or keyword",
+        ":Zig|:zig|:Zig std.debug.print|:Zig defer",
+        "Omit the name to search Zig std.",
+      ],
+      [
+        "Library lookup with :Man or :man",
+        ":Man std::vector|:Man std.debug.print",
+        "Use std:: in C++ and std. in Zig.",
+      ],
+    ],
+    "vim",
+  );
+  teach(
+    "Context controls",
+    "Leader hints",
+    [
+      ["Scroll shortcuts", "PageUp|PageDown"],
+      ["Cancel pending sequence", "Esc"],
+    ],
+    "vim",
+  );
+  teach(
+    "Context controls",
+    "Command palette, Quick open, Problems, suggestions and documentation search",
+    [
+      [
+        "Next or previous result",
+        "Ctrl+N|Ctrl+P",
+        "Use the arrow keys if the browser reserves these shortcuts.",
+      ],
     ],
     "vim",
   );
@@ -1434,6 +2097,19 @@ export async function startEditor({
       ["Undo or redo", "u|Ctrl+R"],
       ["Repeat last change", "."],
       ["Increment or decrement number", "Ctrl+A|Ctrl+X"],
+    ],
+    "vim",
+    "all",
+  );
+  teach(
+    "Vim basics",
+    "Normal",
+    [
+      ["Substitute character or line", "s|S", "Delete and enter Insert mode."],
+      ["Resume inserting at the last insertion point", "gi"],
+      ["Insert at column zero", "gI"],
+      ["Enter Insert mode", "Insert"],
+      ["Delete character under cursor", "Delete"],
     ],
     "vim",
   );
@@ -1463,8 +2139,87 @@ export async function startEditor({
         ";|,",
         "Comma is overridden when used as Leader",
       ],
-      ["Jump back or forward", "Ctrl+O|Ctrl+I", "Includes definition history"],
       ["Move right", "Space", "Overridden when used as Leader"],
+    ],
+    "vim",
+    "all",
+  );
+  teach(
+    "Vim motions",
+    "Normal",
+    [
+      [
+        "Jump back",
+        "Ctrl+O|Shift+Tab",
+        "Includes definitions and reference pages.",
+      ],
+      [
+        "Jump forward",
+        "Ctrl+I|Tab",
+        "At the top of a library index, Tab focuses its alphabet.",
+      ],
+    ],
+    "vim",
+    "all",
+  );
+  teach(
+    "Vim motions",
+    "Normal and Visual",
+    [
+      [
+        "End of previous word or WORD",
+        "ge|gE",
+        "A WORD is separated by whitespace.",
+      ],
+      ["Previous or next sentence", "(|)"],
+      ["First nonblank on next, previous or current line", "+|-|_"],
+      [
+        "Start or end of display line",
+        "g0|g^|g$",
+        "In this editor g^ and g0 both go to the display line start.",
+      ],
+      [
+        "Go to column 42",
+        ["42|"],
+        "Type a column number followed by a vertical bar.",
+      ],
+      ["Move by screen line", "g Up|g Down"],
+      ["Move to line start or end", "Home|End"],
+      ["Page up or down", "PageUp|PageDown"],
+      ["Center, top or bottom and move to first nonblank", "z.|z Enter|z-"],
+      ["Previous or next mark by line", "['|]'"],
+    ],
+    "vim",
+  );
+  teach(
+    "Vim motions",
+    "Normal",
+    [
+      ["Next line, first nonblank", "Enter"],
+      ["Move left", "Backspace"],
+      [
+        "Move forward or back by WORD",
+        "Ctrl+Space|Ctrl+Backspace",
+        "Use W or B for the same motion.",
+      ],
+      ["Move back by word", "Shift+Backspace"],
+    ],
+    "vim",
+  );
+  teach(
+    "Vim visual",
+    "Visual",
+    [
+      ["Indent or unindent selected lines", "Tab|Shift+Tab"],
+      [
+        "Swap ends of the selection",
+        "o|O",
+        "In a block, O changes ends on the same line.",
+      ],
+      ["Lowercase or uppercase selection", "u|U"],
+      ["Change selection", "s"],
+      ["Change selected lines", "S|R"],
+      ["Insert before or append after selection", "I|A"],
     ],
     "vim",
   );
@@ -1475,21 +2230,57 @@ export async function startEditor({
       [
         "Delete, change or yank",
         "d|c|y",
-        "Follow with a motion or text object",
+        "Follow with a motion or text object. Yanking briefly highlights the copied text.",
       ],
       ["Delete, change or yank a line", "dd|cc|yy"],
       ["Delete or change to end of line", "D|C"],
       ["Delete character under or before cursor", "x|X"],
       ["Paste after or before cursor", "p|P"],
       ["Join lines", "J|gJ"],
+      ["Yank a line", "Y", "Same as yy."],
+      ["Paste before or after and match indentation", "[p|]p"],
       ["Indent, unindent or reindent", ">>|<<|=="],
       ["Change case", "~|gu|gU"],
+      [
+        "Toggle case over a motion",
+        "g~|g~w",
+        "Follow g~ with a motion such as w.",
+      ],
       ["Delete three words", "d3w", "Operator + count + motion"],
       ["Change inner word", "ciw", "Operator + inner + word"],
       ["Yank inside parentheses", "yi(", "Operator + inner + parentheses"],
       ["Delete a word including surrounding space", "daw"],
-      ["Change inside double quotes", 'ci"'],
+      [
+        "Change a whitespace-separated WORD",
+        "ciW",
+        "Punctuation stays part of the WORD.",
+      ],
+      ["Delete inner paragraph", "dip", "Leave the surrounding blank lines."],
+      ["Select inner sentence", "vis"],
+      ["Change inside double or single quotes", "ci\"|ci'"],
+      ["Delete including square brackets", "da["],
+      ["Select inside braces", "vi{"],
       ["Delete a block including braces", "da{"],
+    ],
+    "vim",
+  );
+  teach(
+    "Vim operators and text objects",
+    "After an operator or in Visual mode",
+    [
+      [
+        "Inner word or a word with space",
+        "iw|aw|iW|aW",
+        "Use i for inner and a for around.",
+      ],
+      ["Sentence or paragraph", "is|as|ip|ap"],
+      [
+        "Parentheses or braces",
+        "i(|a(|i{|a{",
+        "b also means parentheses and B means braces.",
+      ],
+      ["Square or angle brackets", "i[|a[|i<|a<"],
+      ["Single or double quotes", "i'|a'|i\"|a\""],
     ],
     "vim",
   );
@@ -1500,6 +2291,12 @@ export async function startEditor({
       ["Search forward or backward", "/|?"],
       ["Next or previous match", "n|N"],
       ["Search for word under cursor", "*|#"],
+      ["Select next or previous match", "gn|gN"],
+      [
+        "Search forward or backward for partial words",
+        "g*|g#",
+        "Match the word under the cursor inside longer words.",
+      ],
       ["Set mark a", "ma"],
       ["Jump to mark a or its line", "`a|'a"],
       ["Record a macro in register a", "qa", "Press q to finish"],
@@ -1515,18 +2312,49 @@ export async function startEditor({
     [
       ["Open command line", ":"],
       ["Replace in document", ":%s/old/new/g"],
-      ["Clear search highlights", ":noh"],
+      ["Clear search highlights", ":noh|:nohlsearch"],
       ["List files", ":ls"],
-      ["Switch by number or path", ":b 1|:e notes.txt"],
-      ["Next or previous file", ":bn|:bp"],
-      ["Download current file", ":w"],
+      ["Switch by number or path", ":b|:buffer|:b 1|:buffer 1"],
+      [
+        "Open an existing file by path",
+        ":e|:edit|:e notes.txt|:edit notes.txt",
+      ],
+      ["Return to alternate file", ":b #|:e #"],
+      ["Next or previous file", ":bn|:bnext|:bp|:bprevious"],
+      ["Download current file", ":w|:write"],
       ["Run or check main program", ":run|:check"],
       ["Stop or force kill", ":stop|:kill"],
+      ["Sort lines", ":sort|:sor"],
+      ["Display registers", ":reg|:registers"],
       [
-        "Look up symbol or POSIX call",
-        ":Man|:Man printf|:Man 2 read",
-        "Without a name, use the word under the cursor",
+        "Delete marks",
+        ":delmarks|:delmarks a",
+        "Follow the command with the marks to clear.",
       ],
+      ["Undo or redo", ":undo|:redo"],
+      ["Yank lines", ":yank|:y"],
+      [
+        "Run a command on matching lines",
+        ":g|:global",
+        "Try :g/cat/s/cat/dog/",
+      ],
+      [
+        "Run a command on nonmatching lines",
+        ":v|:vglobal",
+        "Try :v/dog/s/bat/bird/",
+      ],
+    ],
+    "vim",
+  );
+  teach(
+    "Vim command line",
+    "Ex and search prompts",
+    [
+      ["Browse command or search history", "Up|Down"],
+      ["Clear the prompt", "Ctrl+U"],
+      ["Submit the prompt", "Enter"],
+      ["Cancel the prompt", "Esc|Ctrl+C|Ctrl+["],
+      ["Cancel an empty prompt", "Backspace"],
     ],
     "vim",
   );
@@ -1542,34 +2370,238 @@ export async function startEditor({
       ["Undo and redo", "Ctrl+Z|Ctrl+Y|Ctrl+Shift+Z"],
     ],
     "vim",
+    "all",
+  );
+  teach(
+    "Vim insert",
+    "Insert",
+    [
+      ["Delete to start of line", "Ctrl+U"],
+      [
+        "Indent or unindent current line",
+        "Ctrl+T|Ctrl+D",
+        "Use Tab or Shift+Tab if the browser takes these keys.",
+      ],
+      ["Move by word", "Ctrl+Left|Ctrl+Right"],
+      ["Delete a word", "Ctrl+Backspace|Ctrl+Delete"],
+      ["Move to line start or end", "Home|End"],
+      ["Move to document start or end", "Ctrl+Home|Ctrl+End"],
+      ...selectionKeys,
+    ],
+    "vim",
+  );
+  teach(
+    "Vim insert",
+    "Insert and Replace",
+    [["Toggle Insert and Replace modes", "Insert"]],
+    "vim",
+  );
+  teach(
+    "Vim insert",
+    "Replace",
+    [["Move left without deleting", "Backspace"]],
+    "vim",
   );
   teach("Context controls", "Problems", [["Move down or up", "j|k"]], "vim");
 
   const validChord =
     /^(?:(?:Ctrl\+(?:Alt\+)?|Alt\+)(?:Shift\+)?(?:[A-Z0-9]|Enter|Space|Left|Up|Right|Down|[.,/;'\[\]\\=`-]|F(?:[1-9]|1[0-2]))|(?:Shift\+)?F(?:[1-9]|1[0-2]))$/;
-  const sequenceKey = /^Leader [!-~]{1,6}$/;
-  const vimCommand = (key) =>
-    key.length <= 2 && actions.some((a) => a.vim?.includes(key));
-  const defaultVim = { leader: " ", timeout: 1000, hints: true, shared: true };
+  const sequenceKey = /^Leader (?:[!-~]{1,6}|<Leader>)$/;
+  // A preset replaces just the Vim sequences of the actions it names. Shared
+  // chords and playground-only actions still come from the command registry.
+  const baseVim = {
+    leader: " ",
+    timeout: 1000,
+    hints: true,
+    shared: true,
+    relative: false,
+  };
+  const vimPresets = {
+    astronvim: {
+      label: "AstroNvim",
+      options: { timeout: 500, relative: true },
+      keys: {
+        commands: "Leader fC|" + doubleLeader + "|Leader :",
+        explorer: "Leader e|Leader o",
+        formatSource: "Leader lf",
+        signature: "Leader lh",
+        symbols: "Leader ls|gO",
+        typeDefinition: "gy|grt",
+        references: "grr|Leader lR",
+        renameSymbol: "grn|Leader lr",
+        lineIssues: "gra|Leader la|Leader ld|gl",
+        problems: "Leader lD",
+      },
+    },
+    lazyvim: {
+      label: "LazyVim",
+      options: { timeout: 300, relative: true },
+      keys: {
+        commands: "Leader sC|Leader :",
+        quick: doubleLeader + "|Leader ff",
+        explorer: "Leader e|Leader fe",
+        addFile: "Leader fn",
+        formatSource: "Leader cf",
+        signature: "gK",
+        symbols: "Leader ss",
+        typeDefinition: "gy",
+        references: "gr",
+        renameSymbol: "Leader cr",
+        toggleInlays: "Leader uh",
+        lineIssues: "Leader ca|Leader cd",
+        problems: "Leader sd",
+        clear: "Leader C",
+      },
+    },
+    nvchad: {
+      label: "NvChad",
+      options: { timeout: 400 },
+      keys: {
+        quick: "Leader ff|Leader fb",
+        formatSource: "Leader fm",
+        openSettings: "Leader ch",
+        clear: "Leader C",
+        typeDefinition: "Leader D|grt",
+        renameSymbol: "Leader ra|grn",
+        problems: "Leader ds",
+        relativeNumbers: "Leader rn",
+      },
+    },
+    kickstart: {
+      label: "kickstart.nvim",
+      options: { timeout: 300 },
+      keys: {
+        quick: "Leader sf|" + doubleLeader,
+        commands: "Leader sc|Leader :",
+        formatSource: "Leader f",
+        openSettings: "Leader sk",
+        referenceButton: "Leader sh",
+        problems: "Leader sd",
+        symbols: "gO",
+      },
+    },
+    lunarvim: {
+      label: "LunarVim",
+      options: {},
+      keys: {
+        quick: "Leader f",
+        download: "Leader w",
+        formatSource: "Leader lf",
+        renameSymbol: "Leader lr|grn",
+        references: "grr",
+        lineIssues: "Leader la|Leader ld|gra",
+        nextProblem: "Leader lj|]d",
+        prevProblem: "Leader lk|[d",
+      },
+    },
+    spacevim: {
+      label: "SpaceVim",
+      options: {},
+      keys: {
+        quick: "Leader ff|Leader pf|Leader bb",
+        toggle: "Leader ft",
+        explorer: "Leader fo|Leader fT",
+        panels: "Leader P",
+        download: "Leader fs",
+        copy: "Leader bY",
+        nextFile: "Leader bn|]b",
+        prevFile: "Leader bp|[b",
+        problems: "Leader el",
+        nextError: "Leader en|]e",
+        prevError: "Leader ep|[e",
+      },
+    },
+    amix: {
+      label: "amix/vimrc",
+      options: { leader: "," },
+      keys: {
+        quick: "Leader j|Leader b|Leader o",
+        toggle: "Leader nn",
+        download: "Leader w",
+        addFile: "Leader N",
+      },
+    },
+    neovim: {
+      label: "Vim / Neovim",
+      options: { leader: "\\", hints: false },
+      keys: { quick: "Leader f" },
+    },
+  };
+  // Route F2 and F8 through the chord map so Vim's F motion stays available.
+  const vimCommands = new Set();
+  function registerVimCommands(keys) {
+    for (const key of keys)
+      if (!sequenceKey.test(key) && !validChord.test(key)) vimCommands.add(key);
+  }
+  for (const action of actions) registerVimCommands(action.vim ?? []);
+  for (const [id, preset] of Object.entries(vimPresets)) {
+    $("vimPreset").add(new Option(preset.label, id));
+    for (const keys of Object.values(preset.keys))
+      registerVimCommands(keyList(keys));
+  }
+  const vimCommand = (key) => vimCommands.has(key);
+  const vimContexts = (key) =>
+    key === "gc"
+      ? ["visual"]
+      : key === "gra"
+        ? ["normal", "visual"]
+        : ["normal"];
   const validLeader = (key) =>
     typeof key === "string" && /^[\\ ,;_\-!@#$&+=|~]$/.test(key);
   const originalPrefs = editorPrefs.shortcuts;
-  const savedOptions = originalPrefs?.options;
-  let vimOptions = { ...defaultVim };
-  if (validLeader(savedOptions?.leader))
-    vimOptions.leader = savedOptions.leader;
-  if (
-    Number.isInteger(savedOptions?.timeout) &&
-    savedOptions.timeout >= 250 &&
-    savedOptions.timeout <= 5000
-  )
-    vimOptions.timeout = savedOptions.timeout;
-  for (const name of ["hints", "shared"])
-    if (typeof savedOptions?.[name] === "boolean")
-      vimOptions[name] = savedOptions[name];
+  const savedPreset = originalPrefs?.vimPreset;
+  const hasPreset =
+    typeof savedPreset === "string" && Object.hasOwn(vimPresets, savedPreset);
+  const overrides = {
+    standard: {},
+    vim: {},
+    completion: { standard: {}, vim: {} },
+    format: { standard: {}, vim: {} },
+    analysis: { standard: {}, vim: {} },
+    touch: { standard: {}, vim: {} },
+    vimPreset: hasPreset ? savedPreset : "astronvim",
+    options: {},
+  };
+  const vimPreset = () => vimPresets[overrides.vimPreset];
+  const defaultVim = () => ({ ...baseVim, ...vimPreset().options });
+  // Keep explicit changes even when another preset has the same default.
+  for (const name of Object.keys(baseVim)) {
+    const saved = originalPrefs?.options?.[name];
+    const valid =
+      name === "leader"
+        ? validLeader(saved)
+        : name === "timeout"
+          ? Number.isInteger(saved) && saved >= 250 && saved <= 5000
+          : typeof saved === "boolean";
+    if (valid) overrides.options[name] = saved;
+  }
+  let vimOptions = { ...defaultVim(), ...overrides.options };
+  let numberedLine = 0;
+  function updateLineNumbers() {
+    const relative =
+      vimEnabled && vimOptions.relative && editor.getOption("keyMap") === "vim";
+    const line = relative ? editor.getCursor().line + 1 : 0;
+    if (line === numberedLine) return;
+    numberedLine = line;
+    editor.setOption(
+      "lineNumberFormatter",
+      line ? (n) => Math.abs(n - line) || n : CM.defaults.lineNumberFormatter,
+    );
+  }
+  editor.on("cursorActivity", updateLineNumbers);
+  editor.on("vim-mode-change", updateLineNumbers);
   function defaults(action, mode) {
     if (mode === "standard") return action.standard;
-    const keys = action.vim ?? action.standard;
+    let keys = action.vim ?? action.standard;
+    const sequences = vimPreset().keys[action.id];
+    if (sequences !== undefined)
+      keys = [
+        ...keyList(sequences),
+        ...keys.filter((k) => action.standard.includes(k)),
+      ];
+    // Keep double Leader available when the user chooses the format key.
+    if (action.id === "formatSource" && vimOptions.leader === "=")
+      keys = keys.map((k) => (k === "Leader =" ? "Leader F" : k));
     return vimOptions.shared || action.scope === "typing"
       ? keys
       : keys.filter((k) => !action.standard.includes(k));
@@ -1609,73 +2641,105 @@ export async function startEditor({
       );
     const entry = lessons.find(
       (l) =>
+        (l.reserve === "all" || l.reserve === action.scope) &&
         (l.mode === "both" || l.mode === mode) &&
-        l.keys.includes(key) &&
-        (l.group === "Text editing" ||
-          l.group.startsWith("Vim") ||
-          (action.scope === "global" && l.context === "Files")),
+        l.keys.includes(key),
     );
     return entry ? "Protected • " + entry.label : browserReservation(mode, key);
   }
-  // Old cookies contained every binding as a string, including unchanged defaults.
-  // Keep actual changes and write only differences in the same preference cookie.
-  const overrides = {
-    standard: {},
-    vim: {},
-    completion: { standard: {}, vim: {} },
+  const optionDefaults = {
+    touch: () => ({ codingKeys: false }),
+    completion: (mode) => ({ snippets: true, cycle: mode === "vim" }),
+    analysis: () => ({
+      occurrences: true,
+      semantic: true,
+      styleWarnings: true,
+    }),
+    format: () => ({
+      sortImports: true,
+      autofix: true,
+      autoInclude: true,
+      removeUnusedIncludes: true,
+    }),
   };
-  const completionDefaults = (mode) => ({
-    snippets: true,
-    cycle: mode === "vim",
+  const modeOptions = (group) => ({
+    ...optionDefaults[group](editorPrefs.mode),
+    ...overrides[group][editorPrefs.mode],
   });
-  const completionOptions = () => ({
-    ...completionDefaults(editorPrefs.mode),
-    ...overrides.completion[editorPrefs.mode],
-  });
+  const completionOptions = () => modeOptions("completion");
   for (const mode of modesForKeys) {
-    for (const [name, value] of Object.entries(completionDefaults(mode))) {
-      const saved = originalPrefs?.completion?.[mode]?.[name];
-      if (typeof saved === "boolean" && saved !== value)
-        overrides.completion[mode][name] = saved;
+    for (const [group, defaults] of Object.entries(optionDefaults)) {
+      const prefs = originalPrefs?.[group]?.[mode];
+      for (const [name, value] of Object.entries(defaults(mode))) {
+        const saved = prefs?.[name];
+        if (typeof saved === "boolean" && saved !== value)
+          overrides[group][mode][name] = saved;
+      }
     }
     for (const a of actions) {
-      let saved = originalPrefs?.[mode]?.[a.id];
-      if (a.id === "formatSource") saved ??= originalPrefs?.[mode]?.formatZig;
-      if (typeof saved === "string") saved = keyList(saved);
+      const saved = originalPrefs?.[mode]?.[a.id];
       if (
         !Array.isArray(saved) ||
         !saved.every((k) => typeof k === "string" && !reservation(mode, k, a))
       )
         continue;
-      if (saved.join("|") !== defaults(a, mode).join("|"))
-        overrides[mode][a.id] = [...new Set(saved)];
+      overrides[mode][a.id] = [...new Set(saved)];
     }
   }
   editorPrefs.shortcuts = overrides;
   function bindings(action, mode = editorPrefs.mode) {
     return overrides[mode][action.id] ?? defaults(action, mode);
   }
+  function leaderSuffix(key) {
+    return key === doubleLeader ? vimOptions.leader : key.slice(7);
+  }
+  function leaderName() {
+    return vimOptions.leader === " " ? "Space" : vimOptions.leader;
+  }
   function displayKey(key) {
-    return key.replace(
-      /^Leader /,
-      (vimOptions.leader === " " ? "Space" : vimOptions.leader) + " ",
+    if (!key.startsWith("Leader ")) return key;
+    return (
+      leaderName() +
+      " " +
+      (key === doubleLeader ? leaderName() : leaderSuffix(key))
     );
+  }
+  // Keep the original backslash layout independent of the chosen Space layout.
+  // For example, AstroNvim's Space lr renames, but \lr still finds references.
+  function backslashAliases(action) {
+    if (vimOptions.leader !== " " || action.locked) return [];
+    const keys = overrides.vim[action.id] ?? action.vim ?? [];
+    return keys
+      .filter((k) => sequenceKey.test(k))
+      .map((key) => {
+        if (key === doubleLeader) return "\\\\";
+        if (action.id === "quick" && key === "Leader ff") return "\\f";
+        return "\\" + leaderSuffix(key);
+      });
   }
   function overlapping(a, b) {
     if (a.scope === "reader" || b.scope === "reader")
-      return a.scope === b.scope;
+      return (
+        a.scope === b.scope ||
+        a.scope === "reference" ||
+        b.scope === "reference"
+      );
     return !(
       (a.scope === "overload" && b.scope === "line") ||
       (b.scope === "overload" && a.scope === "line")
     );
   }
   function collides(a, b) {
-    return (
-      a === b ||
-      (sequenceKey.test(a) &&
-        sequenceKey.test(b) &&
-        (a.startsWith(b) || b.startsWith(a)))
-    );
+    if (a === b) return true;
+    if (vimCommand(a) && vimCommand(b))
+      return (
+        (a.startsWith(b) || b.startsWith(a)) &&
+        vimContexts(a).some((mode) => vimContexts(b).includes(mode))
+      );
+    if (!sequenceKey.test(a) || !sequenceKey.test(b)) return false;
+    const x = leaderSuffix(a),
+      y = leaderSuffix(b);
+    return x.startsWith(y) || y.startsWith(x);
   }
   function conflicts(mode, action, key) {
     return actions.filter(
@@ -1755,33 +2819,74 @@ export async function startEditor({
     vimMaps = [],
     leaderMaps = new Map();
   let prefix = null,
+    heldLeader = null,
     prefixTimer;
   function cancelPrefix() {
     clearTimeout(prefixTimer);
-    prefix = null;
+    prefix = heldLeader = null;
     $("sequence").hidden = true;
   }
-  function leaderInput(key) {
-    const next = prefix === null ? "" : prefix + key;
+  function extendPrefix() {
+    clearTimeout(prefixTimer);
+    if (prefix !== null && heldLeader === null)
+      prefixTimer = setTimeout(cancelPrefix, vimOptions.timeout);
+  }
+  // Start the timeout on release so reading the list doesn't depend on key repeat.
+  document.addEventListener(
+    "keyup",
+    (event) => {
+      if (heldLeader !== (event.code || event.key)) return;
+      heldLeader = null;
+      extendPrefix();
+    },
+    true,
+  );
+  $("sequence").onmousedown = (e) => e.preventDefault();
+  $("sequence").onscroll = extendPrefix;
+  function leaderInput(key, event) {
+    const panel = $("sequence");
+    if (prefix !== null && (key === "PageUp" || key === "PageDown")) {
+      panel.scrollBy(0, (key === "PageUp" ? -1 : 1) * panel.clientHeight * 0.8);
+      extendPrefix();
+      return;
+    }
+    const next =
+      prefix === null ? event.key : prefix + (key === "Space" ? " " : key);
     cancelPrefix();
-    const matches = [...leaderMaps].filter(([sequence]) =>
-      sequence.startsWith(next),
+    if (key.length !== 1 && key !== "Space") return;
+    if (leaderMaps.has(next)) return invoke(leaderMaps.get(next));
+    const matches = [...leaderMaps].filter(
+      ([sequence, a]) => sequence.startsWith(next) && relevantCommand(a),
     );
     if (!matches.length) return;
-    if (leaderMaps.has(next)) return invoke(leaderMaps.get(next));
     prefix = next;
-    const panel = $("sequence");
-    panel.replaceChildren(el("strong", displayKey("Leader " + prefix) + " …"));
-    if (vimOptions.hints)
+    if (prefix.length === 1) heldLeader = event.code || event.key;
+    const leader = prefix[0] === " " ? "Space" : prefix[0];
+    panel.replaceChildren(el("strong", leader + " " + prefix.slice(1) + " …"));
+    panel.classList.toggle("wide", vimOptions.hints && matches.length > 6);
+    if (vimOptions.hints) {
+      const groups = new Map(),
+        list = el("div", undefined, "leaderGroups");
       for (const [sequence, a] of matches) {
-        const row = el("div");
-        row.append(el("kbd", sequence.slice(prefix.length)), a.label);
-        panel.append(row);
+        if (!groups.has(a.group)) {
+          const group = el("section");
+          group.append(el("h3", a.group));
+          groups.set(a.group, group);
+          list.append(group);
+        }
+        const row = el("div"),
+          rest = sequence.slice(prefix.length);
+        row.append(el("kbd", rest === " " ? "Space" : rest), a.label);
+        groups.get(a.group).append(row);
       }
+      panel.append(list);
+    }
     panel.hidden = false;
-    prefixTimer = setTimeout(cancelPrefix, vimOptions.timeout);
+    panel.scrollTop = 0;
+    extendPrefix();
   }
   editor.on("blur", cancelPrefix);
+  editor.on("swapDoc", cancelPrefix);
   editor.on("vim-mode-change", cancelPrefix);
   window.addEventListener("blur", cancelPrefix);
   CM.Vim.defineAction("playgroundAction", (cm, { id }) =>
@@ -1791,29 +2896,41 @@ export async function startEditor({
     cancelPrefix();
     chordMap.clear();
     leaderMaps.clear();
-    for (const key of vimMaps) CM.Vim.unmap(key, "normal");
+    for (const [key, context] of vimMaps) CM.Vim.unmap(key, context);
     vimMaps.length = 0;
-    // A new default may collide with a shortcut saved by an earlier release.
+    // Switching presets can introduce a default that overlaps a saved shortcut.
     // Keep the user's choice active and expose both rows in the Conflicts filter.
     const customized = (a) => Object.hasOwn(overrides[editorPrefs.mode], a.id);
     const ordered = actions
       .slice()
       .sort((a, b) => Number(customized(b)) - Number(customized(a)));
+    function addSequence(sequence, action) {
+      if (
+        ![...leaderMaps.keys()].some(
+          (s) => s.startsWith(sequence) || sequence.startsWith(s),
+        )
+      )
+        leaderMaps.set(sequence, action);
+    }
     for (const a of ordered) {
+      if (vimEnabled)
+        for (const alias of backslashAliases(a)) addSequence(alias, a);
       for (const key of bindings(a)) {
         if (sequenceKey.test(key)) {
-          const sequence = key.slice(7);
-          if (!leaderMaps.has(sequence)) leaderMaps.set(sequence, a);
+          addSequence(vimOptions.leader + leaderSuffix(key), a);
         } else if (vimEnabled && vimCommand(key)) {
           // Let Vim parse motions, counts, operators and partial sequences itself.
-          CM.Vim.mapCommand(
-            key,
-            "action",
-            "playgroundAction",
-            { id: a.id },
-            { context: "normal" },
-          );
-          vimMaps.push(key);
+          if (vimMaps.some(([other]) => collides(key, other))) continue;
+          for (const context of vimContexts(key)) {
+            CM.Vim.mapCommand(
+              key,
+              "action",
+              "playgroundAction",
+              { id: a.id },
+              { context },
+            );
+            vimMaps.push([key, context]);
+          }
         } else {
           if (!chordMap.has(key)) chordMap.set(key, []);
           chordMap.get(key).push(a);
@@ -1827,16 +2944,21 @@ export async function startEditor({
     editor.setOption("extraKeys", extra);
   }
   function updateShortcutHints() {
+    debugSizeTitle();
+    for (const id of [
+      "debug",
+      "debugClear",
+      "debugConsole",
+      ...debugActions.map((a) => a[0]),
+    ])
+      $(id).title = shortcutTitle(actionById.get(id).label, id);
     const key = bindings(actionById.get("run"))[0],
       kbd = runButton.querySelector("kbd");
     kbd.hidden = !key;
     kbd.textContent = key ? displayKey(key).replace("+Enter", " ↵") : "";
     if (!busy && !loadFailed)
       runButton.title = shortcutTitle("Compile and run", "run");
-    $("check").title = shortcutTitle(
-      $("check").dataset.detail || "Check without running",
-      "check",
-    );
+    updateCheckTitle();
     $("inlayToggle").title = shortcutTitle(
       "Toggle inlay hints",
       "toggleInlays",
@@ -1852,6 +2974,7 @@ export async function startEditor({
       "referenceButton",
       "refBack",
       "refForward",
+      "returnToSource",
       "eof",
     ]) {
       $(id).title = shortcutTitle(actionById.get(id).label, id);
@@ -1864,6 +2987,7 @@ export async function startEditor({
     updateConsoleActions();
     $("hideIO").title = shortcutTitle("Hide bottom panels", "panels");
     $("showIO").title = shortcutTitle("Show bottom panels", "panels");
+    $("togglePanels").title = shortcutTitle("Toggle bottom panels", "panels");
   }
   function consume(e) {
     e.preventDefault();
@@ -1940,40 +3064,55 @@ export async function startEditor({
           }
         }
       }
-      const normal =
-        source &&
-        vimEnabled &&
-        editor.getOption("keyMap") === "vim" &&
-        !editor.state.vim?.visualMode;
-      if (normal) {
-        if (library?.manual && key === "Ctrl+O") return;
-        if (prefix === "" && event.key === " ") {
-          cancelPrefix();
-          consume(event);
-          lessonApp.openTool("palette");
-          return;
-        }
-        const state = editor.state.vim.inputState;
+      if (source && vimEnabled && editor.getOption("keyMap") === "vim") {
+        const { inputState: state, visualMode } = editor.state.vim;
+        if (library?.manual && !visualMode && key === "Ctrl+O") return;
+        const ready =
+          !state.keyBuffer.length &&
+          !state.operator &&
+          !state.registerName &&
+          !state.getRepeat();
+        const leader =
+          event.key === vimOptions.leader ||
+          (vimOptions.leader === " " && event.key === "\\");
         if (
           prefix !== null ||
-          (leaderMaps.size &&
-            event.key === vimOptions.leader &&
+          (ready &&
+            leaderMaps.size &&
+            leader &&
             !event.ctrlKey &&
             !event.altKey &&
-            !event.metaKey &&
-            !state.keyBuffer.length &&
-            !state.operator &&
-            !state.registerName)
+            !event.metaKey)
         ) {
           consume(event);
-          if (!event.repeat) leaderInput(key);
+          if (!event.repeat || key === "PageUp" || key === "PageDown")
+            leaderInput(key, event);
           return;
         }
-        if (key === "Ctrl+O" || key === "Ctrl+I") {
-          const dir = key === "Ctrl+O" ? -1 : 1;
+        // Let Vim finish a macro or a pending motion such as fq, even in a manual.
+        if (
+          !visualMode &&
+          ready &&
+          library?.page &&
+          key === "q" &&
+          !CM.Vim.getVimGlobalState_().macroModeState.isRecording
+        ) {
+          consume(event);
+          if (!event.repeat) closeDoc(library);
+          return;
+        }
+        if (
+          !visualMode &&
+          ["Ctrl+O", "Ctrl+I", "Tab", "Shift+Tab"].includes(key)
+        ) {
+          const dir = key === "Ctrl+O" || key === "Shift+Tab" ? -1 : 1;
           if (canNavigate(dir)) {
             consume(event);
             navigate(dir);
+          } else if (key === "Tab" || key === "Shift+Tab") {
+            // Avoid the shared indentation bindings even with an empty jump list.
+            consume(event);
+            CM.Vim.handleKey(editor, dir < 0 ? "<C-o>" : "<C-i>");
           }
           return;
         }
@@ -1983,6 +3122,8 @@ export async function startEditor({
       if (event.metaKey && ["Ctrl+Q", "Ctrl+H"].includes(key)) return; // Preserve macOS Quit and Hide.
       const action = matches.find((a) => {
         if (a.scope === "reader") return reader.contains(target);
+        if (a.scope === "reference")
+          return library?.page && (source || reader.contains(target));
         if (a.scope === "global") return true;
         if (a.scope === "find") return source || findPanel.contains(target);
         if (!source) return false;
@@ -2007,10 +3148,19 @@ export async function startEditor({
     if (cm !== editor) return cm.state.saveNote?.();
     saveCurrentFile();
   });
-  for (const name of ["Man", "man"])
-    CM.Vim.defineEx(name, name, (cm, params) =>
-      manual(params.argString?.trim(), true),
-    );
+  CM.Vim.defineEx("man", "man", (cm, params) =>
+    manual(params.argString?.trim(), true),
+  );
+  for (const [name, collection] of [
+    ["Cpp", "library"],
+    ["Zig", "std"],
+  ]) {
+    for (const alias of [name, name.toLowerCase()]) {
+      CM.Vim.defineEx(alias, alias, (cm, params) =>
+        lookupDoc(collection, params.argString?.trim()),
+      );
+    }
+  }
 
   const collapsed = new Set();
   function contextLabel(a, mode) {
@@ -2022,12 +3172,29 @@ export async function startEditor({
       line: "Editor",
       global: "Playground",
       reader: "Library reader",
+      reference: "Reference tab",
       find: "Editor or Find",
     }[a.scope];
-    const normal =
-      mode === "vim" &&
-      bindings(a, mode).some((k) => vimCommand(k) || sequenceKey.test(k));
-    return context + (normal ? " · Vim sequences in Normal" : "");
+    if (mode !== "vim") return context;
+    const keys = bindings(a, mode);
+    const commands = keys.filter(vimCommand);
+    return (
+      context +
+      (keys.some((k) => sequenceKey.test(k))
+        ? " · Leader in Normal and Visual"
+        : "") +
+      commands
+        .map(
+          (key) =>
+            " · " +
+            key +
+            " in " +
+            vimContexts(key)
+              .map((m) => (m === "visual" ? "Visual" : "Normal"))
+              .join(" and "),
+        )
+        .join("")
+    );
   }
   function shortcutNote(note) {
     $("settingsNote").textContent = editorPrefs.blocked
@@ -2055,23 +3222,27 @@ export async function startEditor({
   function renderShortcuts() {
     const { mode } = editorPrefs;
     markModified($("bindingsLabel"), mode !== "standard");
-    const options = completionOptions();
-    for (const input of $("completionOptions").querySelectorAll("input")) {
-      input.checked = options[input.name];
-      markModified(
-        input.nextElementSibling,
-        input.checked !== completionDefaults(mode)[input.name],
-      );
+    for (const [group, defaults] of Object.entries(optionDefaults)) {
+      const values = modeOptions(group);
+      for (const input of $(group + "Options").querySelectorAll("input")) {
+        input.checked = values[input.name];
+        markModified(
+          input.nextElementSibling,
+          input.checked !== defaults(mode)[input.name],
+        );
+      }
     }
+    const options = completionOptions();
     for (const label of $("vimOptions").querySelectorAll("[data-option]")) {
       const name = label.dataset.option;
-      markModified(label, vimOptions[name] !== defaultVim[name]);
+      markModified(label, Object.hasOwn(overrides.options, name));
     }
     const rows = $("shortcuts"),
       top = rows.scrollTop,
       groups = new Map();
     const search = $("keySearch").value.trim(),
       filter = $("keyFilter").value;
+    const exact = search.startsWith("=") && search.length > 1;
     const items = [
       ...actions,
       ...lessons.filter(
@@ -2083,7 +3254,7 @@ export async function startEditor({
     const matched = (text) => text.toLowerCase().includes(search.toLowerCase());
     for (const a of items) {
       const keys = a.locked ? a.keys : bindings(a, mode);
-      const changed = !a.locked && !isDefaultBinding(a, mode, keys);
+      const changed = !a.locked && Object.hasOwn(overrides[mode], a.id);
       const conflict =
         !a.locked && keys.some((k) => conflicts(mode, a, k).length);
       if (
@@ -2100,11 +3271,14 @@ export async function startEditor({
       const context = contextLabel(a, mode);
       const displayed = keys.map(displayKey);
       const aliases = displayed.map((k) => k.replace(/^([^ ]+) /, "$1"));
+      const legacy =
+        mode === "vim"
+          ? backslashAliases(a).filter((k) => leaderMaps.get(k) === a)
+          : [];
       if (
         search &&
-        !(search.startsWith("=")
-          ? keys.includes(search.slice(1)) ||
-            displayed.includes(search.slice(1))
+        !(exact
+          ? [...keys, ...displayed, ...legacy].includes(search.slice(1))
           : [
               a.label,
               a.group,
@@ -2113,6 +3287,7 @@ export async function startEditor({
               ...keys,
               ...displayed,
               ...aliases,
+              ...legacy,
             ].some(matched))
       )
         continue;
@@ -2135,6 +3310,7 @@ export async function startEditor({
           "small",
           [
             context,
+            legacy.length && "Also " + legacy.join(", "),
             a.note,
             a.locked ? "Protected" : "",
             conflict ? "Shortcut conflict" : "",
@@ -2186,11 +3362,8 @@ export async function startEditor({
       rows.append(el("p", "No matches. Try another key or change the filter."));
     rows.scrollTop = top;
   }
-  function showGuide() {
-    const { mode } = editorPrefs;
-    $("copyKeys").textContent =
-      "Copy from " + modeName(mode === "vim" ? "standard" : "vim");
-    $("vimOptions").hidden = mode !== "vim";
+  function showVimOptions() {
+    $("vimPreset").value = overrides.vimPreset;
     const custom = !["\\", " ", ","].includes(vimOptions.leader);
     $("leader").value = custom ? "custom" : vimOptions.leader;
     $("leaderKey").hidden = !custom;
@@ -2198,12 +3371,21 @@ export async function startEditor({
     $("leaderTime").value = vimOptions.timeout;
     $("leaderHelp").checked = vimOptions.hints;
     $("sharedKeys").checked = vimOptions.shared;
+    $("relativeNumbers").checked = vimOptions.relative;
+  }
+  function showGuide() {
+    const { mode } = editorPrefs;
+    $("copyKeys").textContent =
+      "Copy from " + modeName(mode === "vim" ? "standard" : "vim");
+    $("vimOptions").hidden = mode !== "vim";
+    showVimOptions();
     $("shortcuts").scrollTop = 0;
     renderShortcuts();
     shortcutNote();
   }
   function saveKeys(note) {
-    overrides.options = vimOptions;
+    vimOptions = { ...defaultVim(), ...overrides.options };
+    showVimOptions();
     editorPrefs.save();
     restoreEditorSettings();
     renderShortcuts();
@@ -2265,7 +3447,7 @@ export async function startEditor({
     function finish(next) {
       modal.close();
       if (lookup) {
-        $("keySearch").value = "=" + next;
+        $("keySearch").value = "=" + displayKey(next);
         $("keyFilter").value = "All";
         renderShortcuts();
         shortcutNote(
@@ -2306,15 +3488,23 @@ export async function startEditor({
             other.map((b) => b.label).join(", ") +
             "."
           : lookup
-            ? "Record a key or sequence without running it. Esc cancels."
+            ? "Press keys or Ctrl+click the box above. On Mac, use Cmd+click. Esc cancels."
             : "Press a combination" +
-              (mode === "vim" ? " or a Normal mode sequence" : "") +
+              (mode === "vim" ? " or a Vim sequence" : "") +
               ". Backspace clears. Esc cancels.");
     }
     $("retryKey").onclick = () => {
       value = "";
       preview();
     };
+    output.onclick = lookup
+      ? (e) => {
+          if (e.ctrlKey || e.metaKey) {
+            value = e.metaKey ? "Cmd+Click" : "Ctrl+Click";
+            preview();
+          }
+        }
+      : null;
     $("clearKey").onclick = canRestore
       ? () => {
           modal.close();
@@ -2324,6 +3514,23 @@ export async function startEditor({
     apply.onclick = () => finish(value);
     modal.onkeydown = (e) => {
       if (e.isComposing || e.key === "Tab" || e.key === "Escape") return;
+      let key = keyName(e);
+      // The guide also includes Mac-specific keys and Vim motions ending in a
+      // named key (z Enter, g Up). Keep shortcut assignment normalized as before.
+      if (lookup && key && key.length > 1 && e.target === output) {
+        const listed = (k) =>
+          lessons.some(
+            (l) => (l.mode === "both" || l.mode === mode) && l.keys.includes(k),
+          );
+        const cmd = key.replace(/^Ctrl\+/, "Cmd+");
+        if (e.metaKey && listed(cmd)) key = cmd;
+        if (value && listed(value + " " + key)) {
+          consume(e);
+          value += " " + key;
+          preview();
+          return;
+        }
+      }
       if (
         e.key === "Enter" &&
         !e.ctrlKey &&
@@ -2338,7 +3545,6 @@ export async function startEditor({
           return;
         }
       }
-      const key = keyName(e);
       e.preventDefault();
       e.stopPropagation();
       if (e.repeat || !key) return;
@@ -2350,15 +3556,20 @@ export async function startEditor({
         }
         return;
       }
-      if (
+      const leader =
         mode === "vim" &&
-        !value &&
         e.key === vimOptions.leader &&
         !e.ctrlKey &&
         !e.metaKey &&
-        !e.altKey
+        !e.altKey;
+      if (leader && !value) value = "Leader ";
+      else if (leader && value === "Leader ") value = doubleLeader;
+      else if (
+        value === doubleLeader &&
+        key.length === 1 &&
+        vimOptions.leader !== " "
       )
-        value = "Leader ";
+        value = "Leader " + vimOptions.leader + key;
       else if (
         key.length === 1 &&
         (value.startsWith("Leader ") || !validChord.test(value))
@@ -2383,14 +3594,19 @@ export async function startEditor({
     const { mode } = editorPrefs;
     confirmKeys(
       "Reset " + modeName(mode) + " shortcuts?",
-      "Restore default keys and autocomplete" +
-        (mode === "vim" ? " and Vim options" : "") +
-        " for this mode.",
+      "Restore default keys, autocomplete, formatting and symbol settings for this mode." +
+        (touchEditor ? " This resets touch controls." : "") +
+        (mode === "vim"
+          ? " Vim returns to the " + vimPreset().label + " preset."
+          : ""),
       "Reset",
       () => {
         overrides[mode] = {};
         overrides.completion[mode] = {};
-        if (mode === "vim") vimOptions = { ...defaultVim };
+        overrides.format[mode] = {};
+        overrides.analysis[mode] = {};
+        overrides.touch[mode] = {};
+        if (mode === "vim") overrides.options = {};
         saveKeys();
         showGuide();
       },
@@ -2426,12 +3642,32 @@ export async function startEditor({
       },
     );
   };
+  $("vimPreset").onchange = (e) => {
+    overrides.vimPreset = e.target.value;
+    saveKeys(
+      "Applied " +
+        vimPreset().label +
+        " defaults. Starred changes take priority.",
+    );
+    if (
+      actions.some((a) =>
+        bindings(a).some((key) => conflicts("vim", a, key).length),
+      )
+    )
+      shortcutNote(
+        "Your shortcuts take priority. Choose Conflicts to see overlapping defaults.",
+      );
+  };
+  function setVimOption(name, value) {
+    if (value === defaultVim()[name]) delete overrides.options[name];
+    else overrides.options[name] = value;
+    saveKeys();
+  }
   $("leader").onchange = (e) => {
     const custom = e.target.value === "custom";
     $("leaderKey").hidden = !custom;
     if (custom) return $("leaderKey").focus();
-    vimOptions.leader = e.target.value;
-    saveKeys();
+    setVimOption("leader", e.target.value);
   };
   $("leaderKey").onchange = (e) => {
     if (!validLeader(e.target.value)) {
@@ -2440,30 +3676,60 @@ export async function startEditor({
         "Choose a punctuation key such as minus, underscore or backslash.",
       );
     }
-    vimOptions.leader = e.target.value;
-    saveKeys();
+    setVimOption("leader", e.target.value);
   };
   $("leaderTime").onchange = (e) => {
     if (e.target.checkValidity() && e.target.value)
-      vimOptions.timeout = Number(e.target.value);
-    e.target.value = vimOptions.timeout;
-    saveKeys();
+      setVimOption("timeout", Number(e.target.value));
+    else e.target.value = vimOptions.timeout;
   };
-  $("leaderHelp").onchange = (e) => {
-    vimOptions.hints = e.target.checked;
-    saveKeys();
-  };
-  $("sharedKeys").onchange = (e) => {
-    vimOptions.shared = e.target.checked;
-    saveKeys();
-  };
-  $("completionOptions").onchange = ({ target: { name, checked } }) => {
+  $("leaderHelp").onchange = (e) => setVimOption("hints", e.target.checked);
+  $("sharedKeys").onchange = (e) => setVimOption("shared", e.target.checked);
+  $("relativeNumbers").onchange = (e) =>
+    setVimOption("relative", e.target.checked);
+  function setModeOption(group, name, checked) {
     const { mode } = editorPrefs,
-      options = overrides.completion[mode];
-    if (checked === completionDefaults(mode)[name]) delete options[name];
+      options = overrides[group][mode];
+    if (checked === optionDefaults[group](mode)[name]) delete options[name];
     else options[name] = checked;
-    saveKeys();
+    if (group === "touch" && !$("settings").open) {
+      editorPrefs.save();
+      updateTouchTools();
+    } else saveKeys();
+  }
+  for (const group of Object.keys(optionDefaults)) {
+    $(group + "Options").onchange = ({ target: { name, checked } }) =>
+      setModeOption(group, name, checked);
+  }
+
+  // Output belongs to the console, independent of the current editing mode.
+  function showOutputOptions() {
+    const mode = editorPrefs.outputScroll ?? "follow";
+    for (const input of settings.outputScroll) {
+      input.checked = input.value === mode;
+      markModified(
+        input.nextElementSibling,
+        input.checked && mode !== "follow",
+      );
+    }
+    $("outputScrollNote").textContent = {
+      follow:
+        "Keep the last line in view. Scroll up to pause and back to the bottom to resume.",
+      return:
+        "Return to the first line at the end only if still following. Scroll up to pause and back to the bottom to resume.",
+      top: "Start at the first line. New output won’t move your view, even at the bottom.",
+    }[mode];
+  }
+  $("outputOptions").onchange = () => {
+    const mode = settings.outputScroll.value;
+    editorPrefs.outputScroll = mode === "follow" ? undefined : mode;
+    editorPrefs.save();
+    showOutputOptions();
+    shortcutNote(
+      "Output scrolling applies to the next run in both editing modes.",
+    );
   };
+  showOutputOptions();
 
   // A single set of document decorations serves both keymaps. Bookmarks have
   // zero source length, so edits, yanks, selections and compilation use plain text.
@@ -2542,6 +3808,7 @@ export async function startEditor({
     });
   }
   function scheduleInlays(reset = false) {
+    if (reset) scheduleSymbols();
     clearTimeout(inlayTimer);
     const id = ++inlayRevision,
       doc = editor.getDoc();
@@ -2618,12 +3885,131 @@ export async function startEditor({
     scheduleInlays();
   });
 
+  // Background queries share the current document snapshot with hover and
+  // inlays. Retire results on changes of document, language, standard or text.
+  function symbolSnapshot() {
+    const doc = editor.getDoc(),
+      generation = doc.changeGeneration(),
+      context = contextId(),
+      version = revision;
+    return () =>
+      editor.getDoc() === doc &&
+      contextId() === context &&
+      revision === version &&
+      doc.isClean(generation);
+  }
+  const semanticClasses = {
+    type: "Type",
+    struct: "Type",
+    enum: "Type",
+    class: "Type",
+    typeParameter: "Type",
+    namespace: "Type",
+    function: "Function",
+    method: "Function",
+    builtin: "Function",
+    parameter: "Parameter",
+    property: "Field",
+    enumMember: "Constant",
+    errorTag: "Constant",
+    constant: "Constant",
+    variable: "Variable",
+  };
+  let occurrenceTimer,
+    occurrenceTask,
+    occurrenceId = 0,
+    occurrenceMarks = [];
+  let symbolTimer,
+    symbolTask,
+    symbolId = 0,
+    symbolMarks = [];
+  function markSymbol(doc, range, className) {
+    return doc.markText(cmPosition(range.start), cmPosition(range.end), {
+      className,
+    });
+  }
+  function highlightOccurrences() {
+    const id = ++occurrenceId;
+    clearTimeout(occurrenceTimer);
+    if (occurrenceMarks.length)
+      editor.operation(() => {
+        for (const mark of occurrenceMarks) mark.clear();
+        occurrenceMarks = [];
+      });
+    if (
+      projectAssistance() ||
+      !modeOptions("analysis").occurrences ||
+      editor.somethingSelected()
+    )
+      return;
+    const pos = editor.getCursor(),
+      line = editor.getLine(pos.line);
+    if (
+      !/[\p{ID_Continue}$]/u.test(
+        line.slice(Math.max(0, pos.ch - 1), pos.ch + 1),
+      )
+    )
+      return;
+    occurrenceTimer = setTimeout(async () => {
+      if (occurrenceTask) await occurrenceTask;
+      if (id !== occurrenceId || projectAssistance()) return;
+      const current = symbolSnapshot();
+      occurrenceTask = languageQuery("documentHighlight", pos).catch(() => []);
+      const matches = await occurrenceTask;
+      occurrenceTask = null;
+      if (id !== occurrenceId || !current() || !matches?.length) return;
+      editor.operation(() => {
+        occurrenceMarks = matches.map(({ range }) =>
+          markSymbol(editor.getDoc(), range, "symbolHit"),
+        );
+      });
+    }, 300);
+  }
+  function scheduleSymbols() {
+    highlightOccurrences();
+    clearTimeout(symbolTimer);
+    const id = ++symbolId,
+      doc = editor.getDoc();
+    if (symbolMarks.length)
+      editor.operation(() => {
+        for (const mark of symbolMarks) mark.clear();
+        symbolMarks = [];
+      });
+    if (projectAssistance() || !modeOptions("analysis").semantic) return;
+    symbolTimer = setTimeout(async () => {
+      if (symbolTask) await symbolTask;
+      if (id !== symbolId || projectAssistance()) return;
+      const current = symbolSnapshot(),
+        pos = editor.getCursor();
+      symbolTask = languageQuery("semanticTokens", pos).catch(() => []);
+      const tokens = await symbolTask;
+      symbolTask = null;
+      if (id !== symbolId || !current()) return;
+      editor.operation(() => {
+        for (const { range, kind } of tokens ?? []) {
+          if (semanticClasses[kind])
+            symbolMarks.push(
+              markSymbol(doc, range, "semantic" + semanticClasses[kind]),
+            );
+        }
+      });
+    }, 500);
+  }
+  editor.on("cursorActivity", highlightOccurrences);
+  editor.on("changes", scheduleSymbols);
+
   function restoreEditorSettings() {
     settings.bindings.value = editorPrefs.mode;
     setBindings(editorPrefs.mode === "vim");
+    updateLineNumbers();
     refreshKeymap();
     updateShortcutHints();
-    if (language) updateStatusBar();
+    if (touchEditor) updateTouchTools();
+    if (language) {
+      updateStatusBar();
+      scheduleSymbols();
+      refreshStyleWarnings();
+    }
   }
   $("settingsForm").onsubmit = (e) => {
     e.preventDefault();
@@ -2652,10 +4038,14 @@ export async function startEditor({
   };
   $("settings").onclose = () => editor.focus();
 
-  // Command palette, files and diagnostics share filtering and keyboard selection.
+  // The command palette searches local actions and files immediately. Reference
+  // matches arrive from the same offline worker as the reader's search field.
   const picker = $("picker"),
     pickerQuery = $("pickerQuery"),
     pickerList = $("pickerList");
+  const pickerFilters = $("pickerFilters");
+  let pickerFilter = "all",
+    pendingSearch;
   let pickerKind = "",
     choices = [],
     choiceIndex = 0;
@@ -2664,6 +4054,8 @@ export async function startEditor({
     quick: "Quick open",
     line: "Go to line",
     lineIssues: "Problems on this line",
+    references: "Find references",
+    symbols: "Go to symbol",
     problems: "Problems",
     language: "Switch language",
     standard: "Switch standard",
@@ -2700,24 +4092,55 @@ export async function startEditor({
     });
     visitIssue(next || issues[0]);
   }
+  function fileChoices() {
+    const detail = pickerKind === "commands" ? "File" : "";
+    return bufferPaths().map((path) => ({
+      label: bufferName(path),
+      detail: path === activeBuffer() ? "Current file" : detail,
+      run: () => goToFile(path),
+    }));
+  }
+  function exampleChoices() {
+    const reason = idle(),
+      lang = language;
+    return Object.entries(examples[lang]).map(([label, spec]) => ({
+      label,
+      detail: ["Example", spec.group, spec.section].filter(Boolean).join(" · "),
+      reason,
+      run: () => select(lang, label),
+    }));
+  }
   function pickerItems(query) {
     switch (pickerKind) {
-      case "commands":
-        return actions
-          .filter((a) => a.scope !== "reader" && a.id !== "commands")
-          .map((a) => ({
-            label: a.label,
-            detail: a.group,
-            reason: a.unavailable(),
-            keys: bindings(a).map(displayKey).join("  "),
-            run: () => invoke(a),
-          }));
+      case "references":
+      case "symbols":
+        return symbolChoices.slice();
+      case "commands": {
+        const items =
+          pickerFilter === "all" || pickerFilter === "commands"
+            ? actions
+                .filter(
+                  (a) =>
+                    a.scope !== "reader" &&
+                    a.id !== "commands" &&
+                    relevantCommand(a),
+                )
+                .map((a) => ({
+                  label: a.label,
+                  detail: a.group,
+                  reason: a.unavailable(),
+                  keys: bindings(a).map(displayKey).join("  "),
+                  run: () => invoke(a),
+                }))
+            : [];
+        if (pickerFilter === "all" || pickerFilter === "files")
+          items.push(...fileChoices());
+        if (pickerFilter === "examples" || (pickerFilter === "all" && query))
+          items.push(...exampleChoices());
+        return items;
+      }
       case "quick":
-        return bufferPaths().map((path) => ({
-          label: bufferName(path),
-          detail: path === activeBuffer() ? "Current file" : "",
-          run: () => goToFile(path),
-        }));
+        return fileChoices();
       case "line": {
         const match = /^(\d+)(?::(\d+))?$/.exec(query);
         if (!match || +match[1] < 1 || +match[1] > editor.lineCount())
@@ -2738,7 +4161,7 @@ export async function startEditor({
       case "problems":
       case "lineIssues": {
         const filter = $("severity").value;
-        return problemList()
+        const items = problemList()
           .filter(
             (d) =>
               (pickerKind === "problems" ||
@@ -2758,6 +4181,9 @@ export async function startEditor({
               (d.ch + 1),
             run: () => visitIssue(d),
           }));
+        return pickerKind === "lineIssues" && filter === "All"
+          ? symbolChoices.concat(items)
+          : items;
       }
       case "signals":
         return [...signalMenu.querySelectorAll("button")].map((b) => ({
@@ -2783,10 +4209,7 @@ export async function startEditor({
         }));
       }
       case "example":
-        return Object.keys(samples[language]).map((label) => ({
-          label,
-          run: () => select(language, label),
-        }));
+        return exampleChoices();
       default:
         return [];
     }
@@ -2794,6 +4217,9 @@ export async function startEditor({
   function scoreMatch(item, query) {
     const label = item.label.toLowerCase(),
       text = [label, item.detail, item.keys].join(" ").toLowerCase();
+    // Exact commands and files come first. Exact reference names come next,
+    // then local prefixes, other documentation hits and fuzzy matches.
+    if (pickerKind === "commands" && label === query) return -2;
     if (label.startsWith(query)) return 0;
     if (text.includes(query)) return 1;
     let index = 0,
@@ -2821,7 +4247,98 @@ export async function startEditor({
     picker.close();
     item.run();
   }
+  function referenceChoice(match, query) {
+    const man = match.path === "man",
+      label = match.key;
+    const group = man
+      ? "Man pages"
+      : language === "zig"
+        ? "Zig std"
+        : editionName() + " reference";
+    const detail = [
+      group,
+      match.header ? "<" + match.header + ">" : match.kind,
+      match.available === false ? "Other edition" : "",
+    ];
+    const name = label.toLowerCase(),
+      term = query.replace(/\(\)$/, "");
+    const exact =
+      name === term ||
+      name.replace(/^std(::|\.)/, "") === term ||
+      (man && name.slice(0, name.lastIndexOf("(")) === term);
+    return {
+      label,
+      detail: detail.filter(Boolean).join(" · "),
+      score: exact ? -1 : 0.5,
+      run: () => (man ? openDoc("man", label) : openReference(match)),
+    };
+  }
+  async function searchPalette(request, query) {
+    const current = () =>
+      picker.open &&
+      request === pendingSearch &&
+      request.context === contextId();
+    if (!current()) return;
+    const collection = language === "zig" ? "std" : pickerFilter;
+    let matches;
+    try {
+      matches = await playground.reference({
+        ...buildOptions(),
+        collection,
+        search: query,
+      });
+    } catch (error) {
+      if (!current()) return;
+      pendingSearch = null;
+      showChoices(
+        "Reference search failed. " + error.message,
+        request.selected,
+      );
+      return;
+    }
+    if (!current()) return;
+    pendingSearch = null;
+    // Keep the worker's ranking within each group. Broad queries like std::
+    // can match thousands of names, so keep the palette short.
+    const limit = 60;
+    const docs = matches
+      .slice(0, limit)
+      .map((match) => referenceChoice(match, query));
+    if (language === "zig") {
+      const topic = zigTopic(query),
+        label = "Zig Language Reference";
+      if (topic)
+        docs.unshift({
+          label: query,
+          detail: label,
+          score: -1,
+          run: () => openLanguageTopic(topic),
+        });
+      if (label.toLowerCase().includes(query))
+        docs.unshift({
+          label,
+          detail: "Reference",
+          score: 0,
+          run: () => openDoc("langref"),
+        });
+    }
+    choices.push(...docs);
+    choices.sort((a, b) => a.score - b.score);
+    showChoices(
+      matches.length > limit
+        ? "Showing " +
+            limit +
+            " of " +
+            matches.length +
+            " documentation matches. Type to narrow the list."
+        : "",
+      request.selected,
+    );
+    if (request.accept) acceptChoice(choiceIndex);
+  }
   function renderPicker() {
+    clearTimeout(pendingSearch?.timer);
+    pendingSearch = null;
     const query = pickerQuery.value.trim().toLowerCase();
     choices = pickerItems(query);
     if (query && pickerKind !== "line") {
@@ -2830,6 +4347,19 @@ export async function startEditor({
         .filter((a) => Number.isFinite(a.score))
         .sort((a, b) => a.score - b.score);
     }
+    if (
+      pickerKind === "commands" &&
+      ((pickerFilter === "all" && query) ||
+        pickerFilter === "library" ||
+        pickerFilter === "man")
+    ) {
+      const request = (pendingSearch = { context: contextId() });
+      request.timer = setTimeout(() => searchPalette(request, query), 75);
+    }
+    showChoices(pendingSearch ? "Searching documentation…" : symbolStatus);
+  }
+  function showChoices(status, selected) {
+    $("pickerStatus").textContent = status;
     pickerList.replaceChildren();
     pickerQuery.removeAttribute("aria-activedescendant");
     choices.forEach(({ label, detail, keys, reason }, i) => {
@@ -2845,7 +4375,7 @@ export async function startEditor({
       if (keys) row.append(el("kbd", keys));
       pickerList.append(row);
     });
-    if (!choices.length)
+    if (!choices.length && !status)
       pickerList.append(
         el(
           "p",
@@ -2857,13 +4387,133 @@ export async function startEditor({
         ),
       );
     choose(
-      Math.max(
-        0,
-        choices.findIndex((a) => !a.reason),
-      ),
+      selected
+        ? choices.indexOf(selected)
+        : Math.max(
+            0,
+            choices.findIndex((a) => !a.reason),
+          ),
     );
   }
+  function filterPalette(filter) {
+    pickerFilter = filter;
+    for (const button of pickerFilters.children) {
+      button.hidden = button.value === "man" && language === "zig";
+      button.setAttribute("aria-pressed", String(button.value === filter));
+    }
+    pickerQuery.placeholder = {
+      all: "Search commands, files, examples and documentation…",
+      commands: "Search commands…",
+      files: "Search by file name or path…",
+      examples: "Search examples by name or group…",
+      library:
+        language === "zig"
+          ? "Search Zig std and keywords…"
+          : "Search " + editionName() + " reference…",
+      man: "Search Linux manual pages…",
+    }[filter];
+  }
+  const symbolKinds = {
+    3: "Namespace",
+    5: "Class",
+    6: "Method",
+    7: "Property",
+    8: "Field",
+    9: "Constructor",
+    10: "Enum",
+    12: "Function",
+    13: "Variable",
+    14: "Constant",
+    22: "Enum member",
+    23: "Struct",
+    26: "Type",
+  };
+  let symbolChoices = [],
+    symbolStatus = "",
+    pickerRequest = 0;
+  async function loadSymbolChoices(kind, id) {
+    const method = {
+      references: "references",
+      symbols: "documentSymbol",
+      lineIssues: "codeAction",
+    }[kind];
+    if (
+      !method ||
+      projectAssistance() ||
+      (method === "codeAction" && (busy || writable()))
+    )
+      return;
+    const current = symbolSnapshot(),
+      pos = editor.getCursor(),
+      doc = editor.getDoc();
+    symbolStatus =
+      method === "codeAction"
+        ? "Checking for quick fixes…"
+        : "Looking up symbols…";
+    renderPicker();
+    try {
+      const results = await languageQuery(method, pos, {
+        styleWarnings: modeOptions("analysis").styleWarnings,
+      });
+      if (!picker.open || id !== pickerRequest) return;
+      symbolStatus = "";
+      if (!current()) {
+        symbolStatus = "Source changed. Reopen to refresh.";
+        return;
+      }
+      for (const item of results ?? []) {
+        if (method === "codeAction") {
+          symbolChoices.push({
+            label: item.title,
+            detail: "Quick fix",
+            run: () => {
+              if (current() && !busy && !writable())
+                applySymbolEdits(doc, item.edits);
+              else notify("Source changed or unavailable. Reopen quick fixes.");
+            },
+          });
+          continue;
+        }
+        const path = method === "references" ? item.path || "" : filePath;
+        const target = sourceDocument(path);
+        if (!target) continue;
+        const { line, character } = item.range.start;
+        const label =
+          item.name || target.getLine(line)?.trim() || "Line " + (line + 1);
+        const detail =
+          (item.name ? (symbolKinds[item.kind] || "Symbol") + " · " : "") +
+          (path || sourceName()) +
+          ":" +
+          (line + 1) +
+          ":" +
+          (character + 1);
+        symbolChoices.push({
+          label,
+          detail,
+          run: () =>
+            current()
+              ? definitionAt(pos, { path, range: item.range })
+              : notify("Source changed. Reopen to refresh."),
+        });
+      }
+      if (method === "references")
+        symbolStatus =
+          symbolChoices.length +
+          " locations · " +
+          (language === "zig"
+            ? "Loaded project files"
+            : "Current file and resolved declarations");
+    } catch (error) {
+      if (id === pickerRequest)
+        symbolStatus = "Lookup unavailable. " + error.message;
+    } finally {
+      if (picker.open && id === pickerRequest) renderPicker();
+    }
+  }
   function pick(kind) {
+    const id = ++pickerRequest;
+    symbolChoices = [];
+    symbolStatus = "";
     pickerKind = kind;
     editor.closeHint();
     hideHover();
@@ -2878,39 +4528,74 @@ export async function startEditor({
         : kind === "quick"
           ? "Search by file name or path…"
           : "Type to filter…";
+    pickerFilters.hidden = kind !== "commands";
+    if (!pickerFilters.hidden) filterPalette("all");
+    const move = vimEnabled
+      ? showingProblems()
+        ? " or j k"
+        : " or Ctrl+P / Ctrl+N"
+      : "";
     $("pickerHelp").textContent =
-      "↑ ↓" +
-      (showingProblems() && vimEnabled ? " or j k" : "") +
-      " to move  ·  Enter to choose  ·  Esc to close";
+      "↑ ↓" + move + " to move  ·  Enter to choose  ·  Esc to close";
     pickerList.tabIndex = showingProblems() ? 0 : -1;
     picker.showModal();
     (showingProblems() ? pickerList : pickerQuery).focus();
     renderPicker();
+    loadSymbolChoices(kind, id);
   }
   function refreshProblems() {
     if (picker.open && showingProblems()) renderPicker();
   }
   $("closePicker").onclick = () => picker.close();
+  pickerFilters.onclick = (e) => {
+    if (!e.target.value) return;
+    filterPalette(e.target.value);
+    pickerQuery.focus();
+    renderPicker();
+  };
   $("severity").onchange = pickerQuery.oninput = renderPicker;
+  function listDirection(e) {
+    if (e.key === "ArrowDown") return 1;
+    if (e.key === "ArrowUp") return -1;
+    if (!vimEnabled || !e.ctrlKey || e.metaKey || e.altKey || e.shiftKey)
+      return 0;
+    return e.key === "n" ? 1 : e.key === "p" ? -1 : 0;
+  }
   picker.onkeydown = (e) => {
     if (
       e.isComposing ||
       e.target === $("severity") ||
-      e.target === $("closePicker")
+      e.target === $("closePicker") ||
+      pickerFilters.contains(e.target)
     )
       return;
-    const vim = showingProblems() && vimEnabled;
-    if (e.key === "ArrowDown" || (vim && e.key === "j"))
-      choose(choiceIndex + 1);
-    else if (e.key === "ArrowUp" || (vim && e.key === "k"))
-      choose(choiceIndex - 1);
-    else if (e.key === "Enter") acceptChoice(choiceIndex);
-    else if (e.key === "Escape") picker.close();
+    const vim =
+      showingProblems() && vimEnabled && !e.ctrlKey && !e.altKey && !e.metaKey;
+    const step =
+      listDirection(e) ||
+      (vim && e.key === "j" ? 1 : vim && e.key === "k" ? -1 : 0);
+    if (step) {
+      choose(choiceIndex + step);
+      if (pendingSearch) pendingSearch.selected = choices[choiceIndex];
+    } else if (e.key === "Enter") {
+      // An exact local match or an explicit selection is already final. Wait
+      // for the worker before accepting a provisional fuzzy match.
+      if (
+        pendingSearch &&
+        !pendingSearch.selected &&
+        choices[choiceIndex]?.score !== -2
+      )
+        pendingSearch.accept = true;
+      else acceptChoice(choiceIndex);
+    } else if (e.key === "Escape") picker.close();
     else return;
     e.preventDefault();
   };
   function focusPanel(id) {
     workspace.classList.remove("open");
+    // The roadmap can narrow a desktop editor enough to overlay the file tree.
+    if (innerWidth > 880 && workspace.clientWidth <= 1010)
+      workspace.classList.add("closed");
     if (id === "editor") return editor.focus();
     showPanels(true);
     if (id === "build" || id === "output")
@@ -2953,6 +4638,7 @@ export async function startEditor({
           k: "ArrowUp",
           l: "ArrowRight",
           G: "End",
+          q: "Escape",
         }[key] || key;
     }
     switch (key) {
@@ -3046,15 +4732,24 @@ export async function startEditor({
       );
     }
   });
+  let suggestionTimer;
+  if (touchEditor) {
+    // Never leave an old row tappable while the next query is in flight.
+    editor.on("cursorActivity", (cm) => cm.closeHint());
+    for (const event of ["blur", "swapDoc"])
+      editor.on(event, (cm) => {
+        clearTimeout(suggestionTimer);
+        cm.closeHint();
+      });
+  }
   editor.on("inputRead", (cm, change) => {
     if (vimEnabled && cm.getOption("keyMap") !== "vim-insert") return;
     if (
-      change.origin !== "+input" ||
-      binary ||
-      library ||
-      (filePath && !projectSource(filePath))
+      change.origin !== "+input" &&
+      !(touchEditor && change.origin === "*compose")
     )
       return;
+    if (binary || library || (filePath && !projectSource(filePath))) return;
     const cur = cm.getCursor(),
       before = cm.getLine(cur.line).slice(0, cur.ch);
     if (/string|comment/.test(cm.getTokenTypeAt(cur))) return;
@@ -3064,31 +4759,189 @@ export async function startEditor({
     // Inside a statement body the usual suggestions are useful again.
     else if (
       (activeSnippet && !activeSnippet.body) ||
-      cm.state.completionActive ||
+      (!touchEditor && cm.state.completionActive) ||
       !/(?:\w{2}|@|std::|std(?:\.\w+)*\.)$/.test(before)
     )
       return;
-    cm.showHint();
+    if (!touchEditor) return cm.showHint();
+    clearTimeout(suggestionTimer);
+    suggestionTimer = setTimeout(() => {
+      if (
+        cm.hasFocus() &&
+        !cm.state.completionActive &&
+        !cm.somethingSelected() &&
+        CM.cmpPos(cur, cm.getCursor()) === 0
+      )
+        cm.showHint();
+    }, 120);
   });
   function position() {
     const { line, ch } = editor.getCursor();
     $("position").textContent = "Ln " + (line + 1) + ", Col " + (ch + 1);
   }
   editor.on("cursorActivity", position);
-  new ResizeObserver(() => editor.refresh()).observe($("editor"));
+  new ResizeObserver(() => {
+    editor.refresh();
+    if (debugHighlight?.doc === editor.getDoc()) {
+      const line = debugHighlight.doc.getLineNumber(debugHighlight.line);
+      if (line != null) editor.scrollIntoView({ line, ch: 0 }, 32);
+    }
+  }).observe($("editor"));
 
   // Return to the exact editable file or read-only library view.
   const jumps = [],
     futureJumps = [];
   function currentLocation(pos = editor.getCursor()) {
-    const { left, top } = library?.web?.position() ?? editor.getScrollInfo();
-    return { library, path: filePath, pos, left, top };
+    const { left, top, anchor } =
+      library?.web?.position() ?? editor.getScrollInfo();
+    return {
+      library,
+      path: filePath,
+      pos,
+      left,
+      top,
+      anchor,
+      raw: !!library?.raw && library.doc === library.raw,
+    };
   }
   function canNavigate(dir) {
     return (dir < 0 ? jumps : futureJumps).length > 0;
   }
   let navigationId = 0;
-  async function definitionAt(pos, resolved) {
+  function applySymbolEdits(doc, edits) {
+    const ordered = edits
+      .slice()
+      .sort((a, b) =>
+        CM.cmpPos(cmPosition(b.range.start), cmPosition(a.range.start)),
+      );
+    doc.changeGeneration(true);
+    editor.operation(() => {
+      for (const { range, newText } of ordered)
+        doc.replaceRange(
+          newText,
+          cmPosition(range.start),
+          cmPosition(range.end),
+          "*symbol-edit",
+        );
+    });
+    editor.focus();
+  }
+
+  function renameSymbol() {
+    const doc = editor.getDoc(),
+      pos = doc.getCursor(),
+      current = symbolSnapshot();
+    const { anchor, head } = editor.findWordAt(pos);
+    const old = doc.getRange(anchor, head);
+    if (!/^[\p{ID_Start}_][\p{ID_Continue}]*$/u.test(old))
+      return notify("Place the cursor on an identifier.");
+    editor.closeHint();
+    hideHover();
+    const dialog = $("renameDialog"),
+      input = $("renameName"),
+      preview = $("renamePreview"),
+      status = $("renameStatus"),
+      submit = $("submitRename");
+    let edits,
+      request = 0;
+    function reset() {
+      request++;
+      edits = null;
+      preview.replaceChildren();
+      status.textContent =
+        "Preview changes to " + old + " in " + (filePath || sourceName()) + ".";
+      submit.textContent = "Preview";
+      submit.disabled = input.value === old || !input.value;
+    }
+    input.value = old;
+    input.oninput = reset;
+    reset();
+    $("cancelRename").onclick = () => dialog.close();
+    dialog.onclose = () => {
+      request++;
+      editor.focus();
+    };
+    $("renameForm").onsubmit = async (event) => {
+      event.preventDefault();
+      if (busy || writable() || !current()) {
+        status.textContent = "Source changed or unavailable. Reopen Rename.";
+        submit.disabled = true;
+        return;
+      }
+      if (edits) {
+        dialog.close();
+        applySymbolEdits(doc, edits);
+        return;
+      }
+      const newName = input.value,
+        id = ++request;
+      submit.disabled = true;
+      status.textContent = "Checking references…";
+      try {
+        const result = await languageQuery("rename", pos, { newName });
+        if (id !== request || !dialog.open) return;
+        if (!current()) {
+          status.textContent = "Source changed. Reopen Rename.";
+          return;
+        }
+        if (
+          !result?.length ||
+          !result.every(
+            ({ range, newText }) =>
+              newText === newName &&
+              doc.getRange(cmPosition(range.start), cmPosition(range.end)) ===
+                old,
+          )
+        ) {
+          status.textContent =
+            "No complete rename in this file. Check the symbol and choose an unused name.";
+          return;
+        }
+        const rows = new Map();
+        for (const {
+          range: { start, end },
+        } of result) {
+          if (!rows.has(start.line)) rows.set(start.line, []);
+          rows
+            .get(start.line)
+            .push({ from: start.character, to: end.character });
+        }
+        for (const [number, changes] of [...rows].sort(([a], [b]) => a - b)) {
+          const row = el("div"),
+            line = doc.getLine(number);
+          row.append(el("small", "Line " + (number + 1)));
+          let last = 0;
+          for (const { from, to } of changes.sort((a, b) => a.from - b.from)) {
+            row.append(
+              line.slice(last, from),
+              el("del", old),
+              " → ",
+              el("ins", newName),
+            );
+            last = to;
+          }
+          row.append(line.slice(last));
+          preview.append(row);
+        }
+        edits = result;
+        status.textContent =
+          result.length +
+          " change" +
+          (result.length === 1 ? "" : "s") +
+          " in " +
+          (filePath || sourceName());
+        submit.textContent = "Apply rename";
+        submit.disabled = false;
+        submit.focus();
+      } catch (error) {
+        if (id === request) status.textContent = error.message;
+      }
+    };
+    dialog.showModal();
+    input.select();
+  }
+
+  async function definitionAt(pos, resolved, method = "definition") {
     if (!canQuery()) return;
     editor.closeHint();
     hideHover();
@@ -3096,9 +4949,14 @@ export async function startEditor({
       version = revision;
     const current = () => id === navigationId && version === revision;
     try {
-      const target = resolved ?? (await languageQuery("definition", pos));
+      const target = resolved ?? (await languageQuery(method, pos));
       if (!current()) return;
-      if (!target) return notify("No definition found.");
+      if (!target)
+        return notify(
+          method === "typeDefinition"
+            ? "No type definition found."
+            : "No definition found.",
+        );
       futureJumps.length = 0;
       jumps.push(currentLocation(pos));
       if (jumps.length > 12) jumps.shift();
@@ -3126,9 +4984,28 @@ export async function startEditor({
   function navigate(dir) {
     if (!canNavigate(dir)) return;
     const [from, to] = dir < 0 ? [jumps, futureJumps] : [futureJumps, jumps];
-    to.push(currentLocation());
     const previous = from.pop();
-    openFile(previous.path || "", false, previous.library);
+    to.push({ ...currentLocation(), fromCode: !previous.library?.page });
+    if (previous.skipped) to.push(...previous.skipped);
+    restoreLocation(previous);
+  }
+  function returnToSource() {
+    if (!library?.page) return;
+    // Forward should resume the current article in one step. Restore the
+    // intervening pages to Back only when the reader is resumed.
+    const index = jumps.findLastIndex((loc) => !loc.library?.page);
+    const skipped = jumps.splice(index + 1);
+    futureJumps.push({ ...currentLocation(), fromCode: true, skipped });
+    if (jumps.length) restoreLocation(jumps.pop());
+    else {
+      openFile("");
+      editor.focus();
+    }
+  }
+  function restoreLocation(previous) {
+    const tab = previous.library;
+    if (tab?.formatted) tab.doc = previous.raw ? tab.raw : tab.formatted;
+    openFile(previous.path || "", false, tab);
     if (library?.web) {
       editor.setCursor(previous.pos);
       library.web.restore(previous);
@@ -3140,8 +5017,36 @@ export async function startEditor({
   }
 
   const hoverPopup = $("symbolHover");
+  let hoverPosition;
   function placePopup(popup, pos) {
     popup.hidden = false;
+    if (touchEditor) {
+      if (popup === hoverPopup) hoverPosition = pos;
+      // A soft keyboard can shrink or pan just the visual viewport.
+      const {
+        offsetLeft: x = 0,
+        offsetTop: y = 0,
+        width = innerWidth,
+        height = innerHeight,
+      } = window.visualViewport || {};
+      const caret = editor.cursorCoords(pos, "window");
+      const above = caret.top - y - 12,
+        below = y + height - caret.bottom - 12;
+      const up = below < Math.min(184, height * 0.4) && above > below;
+      const space = Math.min(up ? above : below, height - 12);
+      const widthPx = Math.min(width - 12, 480);
+      popup.style.width = widthPx + "px";
+      popup.style.setProperty("--popup-space", Math.floor(space) + "px");
+      popup.style.left =
+        x +
+        Math.max(6, Math.min(width - widthPx - 6, caret.left - x - 12)) +
+        "px";
+      const top = up ? caret.top - 6 - popup.offsetHeight : caret.bottom + 6;
+      popup.style.top =
+        Math.max(y + 6, Math.min(y + height - 6 - popup.offsetHeight, top)) +
+        "px";
+      return;
+    }
     const rect = editor.charCoords(pos, "window");
     const { offsetWidth: w, offsetHeight: h } = popup;
     let left = Math.max(6, Math.min(innerWidth - w - 6, rect.left - 12));
@@ -3180,6 +5085,7 @@ export async function startEditor({
     refQuery = $("refQuery"),
     refResults = $("refResults");
   const docTabs = new Map();
+  let referenceTab = null;
   let docRequest = 0,
     searchId = 0,
     searchTimer,
@@ -3206,12 +5112,26 @@ export async function startEditor({
     !!tab.manual ||
     (tab.context ? tab.context === contextId() : !!standards[language]);
 
+  // Only the latest page has a tab. Reuse earlier documents while they're
+  // reachable through the jump history, including large library indexes.
+  function findDoc(collection, key, path) {
+    const id = tabId(collection, key);
+    const matches = (tab) =>
+      tab?.id === id && (!path || tab.page.path === path);
+    if (matches(referenceTab)) return referenceTab;
+    for (const stack of [jumps, futureJumps]) {
+      const previous = stack.findLast((loc) => matches(loc.library));
+      if (previous) return previous.library;
+    }
+  }
   function updateArticleButtons() {
     $("refBack").disabled = !canNavigate(-1);
     $("refForward").disabled = !canNavigate(1);
+    updateVimHint();
   }
   $("refBack").onclick = () => navigate(-1);
   $("refForward").onclick = () => navigate(1);
+  $("returnToSource").onclick = returnToSource;
   function zigDocName(pos) {
     const line = editor.getLine(pos.line);
     return (
@@ -3240,19 +5160,23 @@ export async function startEditor({
     extern: "C",
     export: "Exporting-a-C-Library",
   };
+  function zigTopic(name) {
+    if (Object.hasOwn(zigKeywordsWithDocs, name))
+      return zigKeywordsWithDocs[name];
+    if (
+      /^(try|catch|defer|errdefer|comptime|struct|union|enum|opaque|if|switch|for|while|volatile|unreachable|allowzero)$/.test(
+        name,
+      )
+    )
+      return name;
+  }
   function zigKeyword(pos) {
     const token = editor.getTokenAt(
       CM.Pos(pos.line, Math.min(editor.getLine(pos.line).length, pos.ch + 1)),
     );
     if (token.type !== "keyword") return;
     const name = token.string;
-    const id =
-      zigKeywordsWithDocs[name] ??
-      (/^(try|catch|defer|errdefer|comptime|struct|union|enum|opaque|if|switch|for|while|volatile|unreachable|allowzero)$/.test(
-        name,
-      )
-        ? name
-        : null);
+    const id = zigTopic(name);
     if (id)
       return {
         contents: { value: name },
@@ -3497,7 +5421,47 @@ export async function startEditor({
       if (part)
         return CM.Pos(part.line, part.ch + Math.max(0, offset - part.start));
     }
-    return { text: lines.join("\n"), point, position, range };
+    // The reader can scroll independently of the Vim cursor. Find the first
+    // visible text, including a wrapped row partway through a long paragraph.
+    function textTop(pos) {
+      const r = document.createRange();
+      r.setStart(...point(pos));
+      return r.getBoundingClientRect().top;
+    }
+    function anchorAt(top) {
+      function firstVisible(count, at) {
+        let lo = 0,
+          hi = count;
+        while (lo < hi) {
+          const mid = (lo + hi) >> 1;
+          if (textTop(at(mid)) < top) lo = mid + 1;
+          else hi = mid;
+        }
+        return lo;
+      }
+      let line = firstVisible(lines.length, (i) => CM.Pos(i, 0)),
+        ch = 0;
+      if (line > 0) {
+        const length = lines[line - 1].length;
+        const start = firstVisible(length, (i) => CM.Pos(line - 1, i));
+        if (start < length) {
+          line--;
+          ch = start;
+        }
+      }
+      if (line < lines.length) {
+        const pos = CM.Pos(line, ch);
+        return { pos, offset: textTop(pos) - top };
+      }
+    }
+    return {
+      text: lines.join("\n"),
+      point,
+      position,
+      range,
+      anchorAt,
+      textTop,
+    };
   }
   // Autodoc renders both local comments and standard library documentation.
   // Only copy formatting nodes. User-authored comments cannot create actions,
@@ -4423,11 +6387,37 @@ export async function startEditor({
       if (link) go(link);
       return !!link;
     }
+    let viewport;
     function position() {
-      return { top: article.scrollTop, left: article.scrollLeft };
+      const top = article.scrollTop,
+        left = article.scrollLeft,
+        width = article.clientWidth;
+      if (
+        viewport &&
+        viewport.width === width &&
+        viewport.top === top &&
+        viewport.left === left
+      )
+        return viewport;
+      const anchor = top
+        ? map.anchorAt(article.getBoundingClientRect().top)
+        : null;
+      return (viewport = { top, left, width, anchor });
     }
-    function restore({ top, left }) {
+    function restore({ top, left, anchor }) {
+      if (anchor)
+        top =
+          article.scrollTop +
+          map.textTop(anchor.pos) -
+          article.getBoundingClientRect().top -
+          anchor.offset;
       article.scrollTo(left, top);
+      viewport = {
+        top: article.scrollTop,
+        left: article.scrollLeft,
+        width: article.clientWidth,
+        anchor,
+      };
       trackSection();
       sync();
     }
@@ -4437,25 +6427,49 @@ export async function startEditor({
         host.narrow = narrow;
         contents(!narrow);
       }
+      if (viewport && viewport.width !== article.clientWidth)
+        return restore(viewport);
       trackSection();
       sync();
     }
-    layout.addEventListener("scroll", () => sync(), true);
+    layout.addEventListener(
+      "scroll",
+      (event) => {
+        // A reflow can emit scroll before ResizeObserver restores the old anchor.
+        if (
+          event.target === article &&
+          (!viewport || viewport.width === article.clientWidth)
+        )
+          position();
+        sync();
+      },
+      true,
+    );
     const observer = new ResizeObserver(() => {
       if (active()) resize();
     });
+    let savedPosition;
     function show() {
       if (!host.isConnected) $("editor").append(host);
       theme();
       host.hidden = false;
       observer.observe(host);
+      observer.observe(article);
       resize();
+      if (savedPosition) {
+        nav.scrollTop = savedPosition.nav;
+        restore(savedPosition);
+        savedPosition = null;
+      }
       $("refContents").setAttribute("aria-controls", host.id);
       $("refContents").setAttribute("aria-expanded", String(!nav.hidden));
     }
     function hide() {
       observer.disconnect();
+      savedPosition = { ...position(), nav: nav.scrollTop };
+      viewport = null;
       host.hidden = true;
+      host.remove();
       CSS.highlights?.delete("zig-selection");
       CSS.highlights?.delete("zig-find");
       CSS.highlights?.delete("zig-vim-search");
@@ -4481,10 +6495,15 @@ export async function startEditor({
       search: (matches) => highlight("zig-find", matches),
     };
   }
-  function rememberArticle() {
+  function rememberArticle(keepForward = false) {
     jumps.push(currentLocation());
-    if (jumps.length > 40) jumps.shift();
-    futureJumps.length = 0;
+    // Keep the originating file even during a long reading session.
+    if (jumps.length > 40)
+      jumps.splice(
+        jumps.findLastIndex((loc) => !loc.library?.page) === 0 ? 1 : 0,
+        1,
+      );
+    if (!keepForward) futureJumps.length = 0;
     updateArticleButtons();
   }
   function makeDocTab(page, collection) {
@@ -4527,7 +6546,6 @@ export async function startEditor({
       formatted: doc,
       page,
       collection,
-      rendered: web,
       get web() {
         return this.doc === this.formatted ? web : null;
       },
@@ -4549,6 +6567,16 @@ export async function startEditor({
     } else if (tab.book) $("bookView")?.focus();
     else editor.focus();
   }
+  function resumeDoc(tab) {
+    // Switching briefly to a file shouldn't discard the reader's forward history.
+    const next = futureJumps.at(-1);
+    if (library === tab || !next) return activateDoc(tab);
+    // Only replay a jump out of code, never a later heading on the same page.
+    if (next.fromCode && next.library === tab) return navigate(1);
+    if (!library?.page) rememberArticle(true);
+    openFile("", false, tab);
+    editor.focus();
+  }
   async function openDoc(
     collection,
     key = "",
@@ -4560,11 +6588,12 @@ export async function startEditor({
     if (collection === "langref") key = "Zig Language Reference";
     const id = ++docRequest;
     try {
-      let tab = docTabs.get(tabId(collection, key));
-      if (!tab || (path && path !== tab.page.path)) {
+      let tab = findDoc(collection, key, path);
+      if (!tab) {
         const result = await playground.reference({
           ...buildOptions(),
           collection,
+          structuredOnly: true,
           ...(key
             ? { key, path: collection === "man" ? "man" : path }
             : { index: true }),
@@ -4576,24 +6605,9 @@ export async function startEditor({
             throw new Error("Missing Zig std index.");
           return openDoc(collection, "", undefined, true, key);
         }
-        const current = docTabs.get(tabId(collection, key ? page.key : ""));
-        if (current && current.page.path === page.path) tab = current;
-        else {
-          tab = makeDocTab(page, collection);
-          if (current) {
-            // A different overload family replaces the same symbol's tab.
-            for (const stack of [jumps, futureJumps])
-              for (const loc of stack)
-                if (loc.library === current) loc.library = tab;
-            if (library === current) {
-              docTabs.set(tab.id, tab);
-              openFile("", false, tab);
-              editor.focus();
-              return;
-            }
-          }
-          docTabs.set(tab.id, tab);
-        }
+        tab =
+          findDoc(collection, key ? page.key : "", page.path) ??
+          makeDocTab(page, collection);
       }
       activateDoc(tab, focusSearch, query);
       return tab;
@@ -4608,6 +6622,26 @@ export async function startEditor({
     const previous = library;
     const tab = await openDoc("langref");
     if (tab && tab === library) tab.web.jump(id, tab === previous);
+  }
+  function lookupDoc(collection, name = "") {
+    const reason = docUnavailable(collection);
+    if (reason) return notify(reason);
+    hideHover();
+    hideSignature();
+    if (collection === "std" && name) {
+      const topic = zigTopic(name);
+      if (topic) return openLanguageTopic(topic);
+      if (name !== "std" && !name.startsWith("std."))
+        return openReference(undefined, name);
+    }
+    // A collection shortcut always targets its own index, even from a different
+    // reader (for example, opening cppreference while reading a Unix manual).
+    return openDoc(
+      collection,
+      name,
+      undefined,
+      !name && collection !== "langref",
+    );
   }
   function openReference(selected, query = "") {
     if (language === "rs")
@@ -4625,40 +6659,36 @@ export async function startEditor({
     openDoc("library", "", undefined, true, query);
   }
   function closeDoc(tab) {
-    docTabs.delete(tab.id);
-    tab.rendered?.host.remove();
+    // A roadmap manual or attached PDF has its own tab. CORE reference
+    // pages share a separate tab with back and forward navigation.
+    if (tab.manual || tab.book) docTabs.delete(tab.id);
+    else {
+      ++docRequest;
+      referenceTab = null;
+    }
     for (const stack of [jumps, futureJumps]) {
       for (let i = stack.length - 1; i >= 0; i--)
-        if (stack[i].library === tab) stack.splice(i, 1);
+        if (
+          stack[i].library === tab ||
+          (!(tab.manual || tab.book) && stack[i].library?.page)
+        )
+          stack.splice(i, 1);
     }
     if (library === tab) {
-      if (tab.book) {
-        openFile("");
-        editor.focus();
-        updateArticleButtons();
-        return;
-      }
       if (tab.manual) {
-        // The originating file or reference may have closed in the meantime.
         const { path, origin } = tab.manual;
-        const target = origin?.id ? docTabs.get(origin.id) : origin;
+        const target =
+          origin?.page && !origin.manual
+            ? referenceTab
+            : origin?.id
+              ? docTabs.get(origin.id)
+              : origin;
         openFile(path && path === previewPath ? path : "", false, target);
-        editor.focus();
-        updateArticleButtons();
-        return;
-      }
-      if (jumps.length) navigate(-1);
-      else {
-        openFile("");
-        editor.focus();
-      }
-      // A closed page must not be resurrected by the forward command.
-      if (futureJumps.at(-1)?.library === tab) futureJumps.pop();
-      updateArticleButtons();
-    } else {
-      showTabs();
-      updateArticleButtons();
-    }
+      } else if (!tab.book && jumps.length) restoreLocation(jumps.pop());
+      else openFile("");
+      editor.focus();
+    } else showTabs();
+    updateArticleButtons();
   }
   function showDocBar() {
     dismissResults();
@@ -4719,11 +6749,15 @@ export async function startEditor({
   }
   $("refHome").onclick = async () => {
     refQuery.value = "";
-    const reset = library.page.index || language !== "zig";
+    if (library.page.index) {
+      const { pos, left, top } = currentLocation();
+      if (pos.line || pos.ch || left || top) rememberArticle();
+    }
     const tab = await openDoc(library.collection);
-    if (reset && tab && tab === library) {
+    if (tab && tab === library) {
       editor.setCursor(0, 0);
-      editor.scrollTo(0, 0);
+      if (tab.web) tab.web.restore({ left: 0, top: 0 });
+      else editor.scrollTo(0, 0);
     }
   };
   $("refVariants").onchange = (event) =>
@@ -4937,6 +6971,7 @@ export async function startEditor({
   };
   refQuery.onkeydown = (event) => {
     if (event.isComposing) return;
+    const step = listDirection(event);
     if (event.key === "Escape") {
       consume(event);
       refQuery.value = "";
@@ -4945,9 +6980,9 @@ export async function startEditor({
       consume(event);
       if (results.length) chooseResult(highlight);
       else searchDocs(true);
-    } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+    } else if (step) {
       consume(event);
-      highlightResult(highlight + (event.key === "ArrowDown" ? 1 : -1));
+      highlightResult(highlight + step);
     }
   };
   function appendReferences(parent, references, reference) {
@@ -4986,17 +7021,234 @@ export async function startEditor({
     signatureId = 0,
     signatureTask,
     signatureView;
+  const dismissedCalls = [];
+  const parameterDocs = button(
+    "Parameter documentation",
+    () => {
+      expandSignature(!signaturePopup.classList.contains("expanded"));
+      positionSignature();
+    },
+    "help",
+  );
+  parameterDocs.id = "parameterDocs";
+  parameterDocs.setAttribute("aria-controls", "signatureDocs");
+  parameterDocs.setAttribute("aria-expanded", "false");
+  signaturePopup.append(
+    parameterDocs,
+    button("Dismiss parameter hints", dismissSignature, "close"),
+  );
+  function updateTouchTools() {
+    const tools = $("editorTools"),
+      fields = !!activeSnippet && !writable();
+    const coding = !fields && !writable() && modeOptions("touch").codingKeys;
+    tools.classList.toggle("fields", fields);
+    tools.classList.toggle("coding", coding);
+    $("fieldKeys").hidden = !fields;
+    $("previousField").disabled = !activeSnippet?.index;
+    $("codingStrip").hidden = !coding;
+    $("keysToggle").hidden = !!writable();
+    $("vimInsert").hidden = $("vimEscape").hidden = !vimEnabled;
+  }
+  if (touchEditor) {
+    for (const popup of [touchHints, hoverPopup])
+      popup.onmousedown = (event) => event.preventDefault();
+    touchHints.append(
+      button("Dismiss suggestions", () => editor.closeHint(), "close"),
+    );
+    const tools = $("editorTools");
+    $("touchOptions").hidden = false;
+    for (const [id, glyph, label] of [
+      ["complete", "code", "Suggest"],
+      ["hover", "help", "Info"],
+    ]) {
+      const action = actionById.get(id);
+      const tool = button(action.label, () => invoke(action), glyph);
+      tool.append(label);
+      tool.className = "touchTool";
+      tool.onmousedown = (event) => event.preventDefault();
+      tools.prepend(tool);
+    }
+    // Keep the textarea focused. Switching tools uses the same row even with
+    // a keyboard open, and never inserts characters into a read-only document.
+    function key(parent, id, label, text, action) {
+      const node = button(label, () => {
+        if (writable()) return;
+        if (!editor.hasFocus()) editor.focus();
+        editor.closeHint();
+        action();
+      });
+      if (id) node.id = id;
+      node.textContent = text;
+      node.onmousedown = (event) => event.preventDefault();
+      parent.append(node);
+      return node;
+    }
+    function strip(id, label) {
+      const row = el("div", undefined, "touchTool touchStrip");
+      row.id = id;
+      row.setAttribute("role", "group");
+      row.setAttribute("aria-label", label);
+      tools.append(row);
+      return row;
+    }
+    const toggleKeys = () => invoke(actionById.get("codingKeys"));
+    key(tools, "keysToggle", "Show coding keys", "Keys", toggleKeys).className =
+      "touchTool";
+    const fields = strip("fieldKeys", "Snippet fields");
+    key(fields, "previousField", "Previous snippet field", "Previous", () =>
+      moveField(-1),
+    );
+    key(fields, "nextField", "Next snippet field", "Next", () => moveField(1));
+    key(fields, "finishFields", "Finish snippet", "Done", () => {
+      finishSnippet();
+      editor.setCursor(editor.getCursor());
+    });
+    const coding = strip("codingStrip", "Coding keys");
+    key(coding, "closeKeys", "Show editor tools", "Tools", toggleKeys);
+    const keys = el("div");
+    keys.id = "codingKeys";
+    coding.append(keys);
+    const insertMode = () => {
+      if (vimEnabled && editor.getOption("keyMap") !== "vim-insert")
+        CM.Vim.handleKey(editor, "i");
+    };
+    key(keys, "vimInsert", "Enter Insert mode", "i", insertMode);
+    key(keys, "vimEscape", "Return to Normal mode", "Esc", normalMode);
+    key(keys, "", "Tab", "Tab", () => {
+      insertMode();
+      baseKeys.Tab(editor);
+    });
+    for (const [label, text, cmd] of [
+      ["Indent", "⇥", "indentMore"],
+      ["Unindent", "⇤", "indentLess"],
+      ["Move left", "←", "goCharLeft"],
+      ["Move right", "→", "goCharRight"],
+      ["Move up", "↑", "goLineUp"],
+      ["Move down", "↓", "goLineDown"],
+      ["Undo", "↶", "undo"],
+      ["Redo", "↷", "redo"],
+    ])
+      key(keys, "", label, text, () => editor.execCommand(cmd)).className =
+        "symbolKey";
+    for (const pair of ["()", "[]", "{}"])
+      key(keys, "", "Insert " + pair, pair, () => {
+        insertMode();
+        editor.operation(() => {
+          editor.replaceSelections(
+            editor.getSelections().map((s) => pair[0] + s + pair[1]),
+            "end",
+            "+input",
+          );
+          editor.execCommand("goCharLeft");
+        });
+      });
+    const view = window.visualViewport;
+    function reposition() {
+      if (touchHints.querySelector(".CodeMirror-hints"))
+        placePopup(touchHints, editor.getCursor());
+      else if (!hoverPopup.hidden) placePopup(hoverPopup, hoverPosition);
+      else if (!signaturePopup.hidden) positionSignature();
+    }
+    // Some keyboards resize the page, others resize and pan only the visual
+    // viewport. Ignore pinch zoom and keep manual panel choices independent.
+    let frame,
+      compact = false;
+    function fitEditor() {
+      frame = 0;
+      const editing = editor.hasFocus() && !writable();
+      const visual =
+        editing && view && view.scale === 1 && view.height < innerHeight - 1;
+      workspace.classList.toggle("visualKeyboard", !!visual);
+      if (visual) {
+        workspace.style.setProperty("--view-top", view.offsetTop + "px");
+        workspace.style.setProperty("--view-height", view.height + "px");
+      }
+      const height = visual ? view.height : innerHeight;
+      const short =
+        editing && height < (innerWidth < 560 || innerHeight > 520 ? 540 : 320);
+      if (short && !compact && !workspace.classList.contains("panelsHidden"))
+        showPanels(false, true);
+      if (!short && autoHidden) showPanels(true);
+      compact = short;
+      if (editing) {
+        editor.refresh();
+        editor.scrollIntoView(editor.getCursor(), 4);
+      }
+      reposition();
+    }
+    function resizeEditor() {
+      if (!frame) frame = requestAnimationFrame(fitEditor);
+    }
+    for (const event of ["focus", "blur", "swapDoc"])
+      editor.on(event, resizeEditor);
+    for (const target of [window, view]) {
+      target?.addEventListener("resize", resizeEditor);
+      target?.addEventListener("scroll", () => {
+        if (workspace.classList.contains("visualKeyboard"))
+          workspace.style.setProperty("--view-top", view.offsetTop + "px");
+        reposition();
+      });
+    }
+  }
+  function expandSignature(expanded) {
+    signaturePopup.classList.toggle("expanded", expanded);
+    parameterDocs.setAttribute("aria-expanded", expanded);
+    $("signatureBody").scrollTop = 0;
+  }
+  // Identify a call by its opening parenthesis, even when Clang changes the
+  // selected overload. Only the source mode's bracket tokens count.
+  function signatureCall(pos, firstLine = 0) {
+    let depth = 0;
+    for (let line = pos.line; line >= firstLine; line--) {
+      if (!/[()]/.test(editor.getLine(line))) continue;
+      const tokens = editor.getLineTokens(line);
+      for (let i = tokens.length - 1; i >= 0; i--) {
+        const { start, string, type } = tokens[i];
+        if ((line === pos.line && start >= pos.ch) || !type?.startsWith("nest"))
+          continue;
+        if (string === ")") depth++;
+        if (string === "(" && depth-- === 0) return CM.Pos(line, start);
+      }
+    }
+  }
+  function dismissSignature() {
+    if (signatureView?.open) dismissedCalls.push(signatureView.open);
+    hideSignature();
+  }
+  // A nested call can be opened or dismissed independently of its parent.
+  function signatureDismissed(pos, reopen) {
+    if (!dismissedCalls.length) return false;
+    const open = signatureCall(pos, dismissedCalls[0].line);
+    while (dismissedCalls.length) {
+      const last = dismissedCalls.at(-1);
+      // Vim backs up one character on Escape, sometimes onto the '(' itself.
+      if (CM.cmpPos(pos, last) === 0 || (open && CM.cmpPos(open, last) === 0)) {
+        if (reopen) dismissedCalls.pop();
+        return !reopen;
+      }
+      if (open && CM.cmpPos(open, last) > 0) {
+        const end = editor.findMatchingBracket(last, { afterCursor: true })?.to;
+        if (!end || CM.cmpPos(pos, end) <= 0) break;
+      }
+      dismissedCalls.pop();
+    }
+    return false;
+  }
   function hideSignature() {
     clearTimeout(signatureTimer);
     signatureId++;
     signatureView = undefined;
     signaturePopup.hidden = true;
+    expandSignature(false);
   }
   function cycleOverload(delta) {
     if (!signatureView) return;
-    const { help, index, pos } = signatureView;
+    const { help, index, pos, open } = signatureView;
     const count = help.signatures.length;
-    renderSignature(help, pos, (index + delta + count) % count);
+    renderSignature(help, pos, {
+      index: (index + delta + count) % count,
+      open,
+    });
   }
   function positionSignature() {
     if (
@@ -5006,13 +7258,16 @@ export async function startEditor({
       CM.cmpPos(signatureView.pos, editor.getCursor()) !== 0
     )
       return;
+    if (touchEditor && touchHints.querySelector(".CodeMirror-hints")) return;
     placePopup(signaturePopup, signatureView.pos);
-    const mark = signatureText.querySelector("mark");
-    if (
-      mark &&
-      $("signatureBody").scrollHeight > $("signatureBody").clientHeight
-    )
-      mark.scrollIntoView({ block: "nearest" });
+    const mark = signatureText.querySelector("mark"),
+      body = $("signatureBody");
+    if (mark && body.scrollHeight > body.clientHeight) {
+      const bounds = body.getBoundingClientRect(),
+        active = mark.getBoundingClientRect();
+      if (active.top < bounds.top || active.bottom > bounds.bottom)
+        body.scrollTop += active.top - bounds.top;
+    }
   }
   function appendCallDetails(parent, inputs, returns, failure) {
     if (!inputs.length && !returns && !failure) return;
@@ -5048,11 +7303,14 @@ export async function startEditor({
       parent.append(link);
     }
   }
-  function renderSignature(help, pos, index) {
+  function renderSignature(help, pos, { index, expand = false, open }) {
     if (!help?.signatures.length) return hideSignature();
+    open ??= signatureCall(pos);
+    const sameCall =
+      open && signatureView?.open && CM.cmpPos(open, signatureView.open) === 0;
     // Keep a manually chosen overload while editing this argument. After a
     // comma let Clang rank the candidates using the newly completed argument.
-    const previous = signatureView?.choice;
+    const previous = sameCall && signatureView.choice;
     if (index === undefined && previous) {
       const match = help.signatures.findIndex(
         (s) =>
@@ -5064,7 +7322,7 @@ export async function startEditor({
     const choice = index === undefined ? undefined : help.signatures[index];
     index ??= help.activeSignature ?? 0;
     const signature = help.signatures[index];
-    signatureView = { help, index, pos, choice };
+    signatureView = { help, index, pos, choice, open };
     overloads.hidden = help.signatures.length < 2;
     overloadCount.textContent = overloads.hidden
       ? ""
@@ -5119,11 +7377,14 @@ export async function startEditor({
         signature.reference,
       );
     }
-    $("signatureBody").scrollTop = 0;
+    parameterDocs.hidden = !signatureDocs.childElementCount;
+    if (expand || !sameCall) expandSignature(expand);
+    else $("signatureBody").scrollTop = 0;
     positionSignature();
   }
-  function scheduleSignature() {
+  function scheduleSignature(expand = false) {
     clearTimeout(signatureTimer);
+    if (touchEditor) signaturePopup.hidden = true;
     if (
       library ||
       !canQuery() ||
@@ -5136,31 +7397,59 @@ export async function startEditor({
     const id = ++signatureId,
       pos = editor.getCursor(),
       version = revision;
-    signatureTimer = setTimeout(async () => {
-      // Coalesce cursor events during an expensive first header parse.
-      if (signatureTask && language !== "zig") {
-        await signatureTask.catch(() => {});
-        if (id !== signatureId || version !== revision) return;
-      }
-      const task = (signatureTask = languageQuery("signatureHelp", pos));
-      try {
-        const help = await task;
-        if (id === signatureId && version === revision)
-          renderSignature(help, pos);
-      } catch {
-        if (id === signatureId) hideSignature();
-      } finally {
-        if (signatureTask === task) signatureTask = null;
-      }
-    }, 60);
+    if (signatureDismissed(pos, expand)) return hideSignature();
+    // Vim's block cursor can sit on the opening parenthesis after Esc.
+    // Ask about its arguments without moving the cursor or the popup anchor.
+    const onParen =
+      expand &&
+      vimEnabled &&
+      editor.getOption("keyMap") === "vim" &&
+      editor.getLine(pos.line)[pos.ch] === "(";
+    signatureTimer = setTimeout(
+      async () => {
+        // Coalesce cursor events during an expensive first header parse.
+        if (signatureTask && language !== "zig") {
+          await signatureTask.catch(() => {});
+          if (id !== signatureId || version !== revision) return;
+        }
+        const task = (signatureTask = languageQuery(
+          "signatureHelp",
+          onParen ? CM.Pos(pos.line, pos.ch + 1) : pos,
+        ));
+        try {
+          const help = await task;
+          if (id === signatureId && version === revision)
+            renderSignature(help, pos, {
+              expand,
+              open: onParen ? pos : undefined,
+            });
+        } catch {
+          if (id === signatureId) hideSignature();
+        } finally {
+          if (signatureTask === task) signatureTask = null;
+        }
+      },
+      touchEditor ? 180 : 60,
+    );
   }
-  editor.on("cursorActivity", scheduleSignature);
-  editor.on("focus", scheduleSignature);
+  editor.on("cursorActivity", () => scheduleSignature());
+  editor.on("focus", () => scheduleSignature());
+  editor.on("change", (cm, change) => {
+    while (
+      dismissedCalls.length &&
+      CM.cmpPos(change.from, dismissedCalls.at(-1)) <= 0
+    )
+      dismissedCalls.pop();
+  });
+  editor.on("swapDoc", () => {
+    dismissedCalls.length = 0;
+    hideSignature();
+  });
   editor.on("endCompletion", positionSignature);
   editor.on("blur", hideSignature);
   editor.on("scroll", hideSignature);
   window.addEventListener("blur", hideSignature);
-  window.addEventListener("resize", hideSignature);
+  if (!touchEditor) window.addEventListener("resize", hideSignature);
   document.addEventListener(
     "keydown",
     (event) => {
@@ -5170,7 +7459,7 @@ export async function startEditor({
         if (vimEnabled && event.target === editor.getInputField()) {
           editor.closeHint();
           hideHover();
-          hideSignature();
+          dismissSignature();
           return;
         }
         if (!hoverPopup.hidden) return;
@@ -5178,7 +7467,7 @@ export async function startEditor({
           event.preventDefault();
           event.stopImmediatePropagation();
         }
-        hideSignature();
+        dismissSignature();
       }
     },
     true,
@@ -5240,16 +7529,290 @@ export async function startEditor({
     code(text.length);
     return pre;
   }
+  // Read only names, fields and literal indices. Never evaluate guest code.
+  function runtimePath(pos) {
+    if (
+      debugState?.stopId == null ||
+      debugState.frames[debugState.frame].path !== activeDebugPath() ||
+      sourceDoc.getValue() !== debugSnapshot
+    )
+      return;
+    const text = editor.getLine(pos.line);
+    const end =
+      pos.ch + text.slice(pos.ch).match(/^[\p{ID_Continue}$]*/u)[0].length;
+    if (
+      !end ||
+      /string|comment/.test(editor.getTokenTypeAt(CM.Pos(pos.line, end)))
+    )
+      return;
+    const input =
+      text.slice(0, end) + (text.slice(end).match(/^\s*\]/)?.[0] ?? "");
+    const path = input.match(
+      /[\p{ID_Start}_$][\p{ID_Continue}$]*(?:\s*(?:\.\s*[\p{ID_Start}_$][\p{ID_Continue}$]*|\[\s*\d+\s*\]))*$/u,
+    );
+    if (!path || /(?:\.|->)\s*$/u.test(input.slice(0, path.index))) return;
+    const parts = path[0]
+      .replace(/\s/g, "")
+      .match(/[\p{ID_Start}_$][\p{ID_Continue}$]*|\[\d+\]/gu);
+    return { parts, root: CM.Pos(pos.line, path.index) };
+  }
+  const pins = new Map();
+  const displayPath = (path) => path.join(".").replaceAll(".[", "[");
+  function valueText(row) {
+    if (!row) return "Out of scope";
+    if (row.uninitialized)
+      return row.partial
+        ? "Partially initialized" + (row.text ? " " + row.text : "")
+        : "Uninitialized";
+    if (row.text) return row.text;
+    return row.expandable ? "{…}" : row.value;
+  }
+  function valuePreview(row, name) {
+    const box = el("div", undefined, "runtimeValue");
+    function add(parent, item, label) {
+      const header = el(item.children ? "summary" : "div");
+      header.append(
+        el("b", label + "  "),
+        el("small", (item.type || "") + "  "),
+        el("strong", valueText(item)),
+      );
+      if (!item.children) return parent.append(header);
+      const group = el("details");
+      group.open = item === row;
+      group.append(header);
+      for (const child of item.children)
+        if (!child.page && !child.padding) add(group, child, child.name);
+      if (item.children.some((child) => child.page?.more))
+        group.append(el("small", "More in Variables"));
+      parent.append(group);
+    }
+    add(box, row, name);
+    return box;
+  }
+  function valuePin(root, path, index) {
+    const thread = debugState.selected;
+    const activation = /^(tls|shared)\./.test(root)
+      ? null
+      : debugState.frames[index]?.activation;
+    if (activation === undefined) return;
+    const key = JSON.stringify([thread, activation, root, path]);
+    return {
+      label: pins.has(key) ? "Unpin" : "Pin",
+      toggle() {
+        if (!pins.delete(key))
+          pins.set(key, { thread, activation, path, root });
+        renderPins();
+      },
+    };
+  }
+  function valueActions(box, row, path, index, pinned = false) {
+    const name = displayPath(path),
+      state = debugState;
+    const actions = el("div", undefined, "valueActions");
+    function action(label, fn) {
+      const control = button(label, () => {
+        if (debugState?.stopId !== state.stopId) return;
+        if (pinned) closeMenu();
+        hideHover();
+        fn();
+      });
+      control.textContent = label;
+      actions.append(control);
+    }
+    const pin = !pinned && valuePin(row.root, path, index);
+    if (pin) action(pin.label, pin.toggle);
+    if (row.address != null) {
+      action("Memory", () => {
+        showDebugger(true);
+        openMemory(row.address);
+      });
+      const item = allocationMap.at(row.address);
+      if (item)
+        action("Map", () => {
+          showDebugger(true);
+          debugView("debugMap");
+          allocationMap.focus(item.key, row.address - item.address);
+        });
+      if (row.size && state.writeTracking === "memory") {
+        const point = state.dataBreakpoints.find(
+          (bp) =>
+            bp.size === row.size &&
+            (bp.addresses?.includes(row.address) || bp.address === row.address),
+        );
+        action(point ? "Remove data breakpoint" : "Break on write", () => {
+          if (point) removeWriteBreakpoint(point);
+          else
+            setWriteBreakpoints([
+              ...state.dataBreakpoints,
+              {
+                name,
+                address: row.address,
+                size: row.size,
+                type: row.type,
+                scope: row.scope,
+              },
+            ]);
+        });
+      }
+    }
+    if (pinned) box.append(...actions.childNodes);
+    else box.append(actions);
+  }
+  function pinMenu(anchor, row, path, index) {
+    const menu = $("menu");
+    if (!menu.hidden && menu.anchor === anchor) return closeMenu();
+    menu.anchor = anchor;
+    menu.replaceChildren();
+    valueActions(menu, row, path, index, true);
+    const bounds = anchor.getBoundingClientRect();
+    menu.hidden = false;
+    menu.style.top =
+      Math.max(
+        6,
+        Math.min(innerHeight - menu.offsetHeight - 8, bounds.bottom + 2),
+      ) + "px";
+    menu.style.left =
+      Math.max(
+        6,
+        Math.min(
+          innerWidth - menu.offsetWidth - 8,
+          bounds.right - menu.offsetWidth,
+        ),
+      ) + "px";
+    menu.firstElementChild?.focus({ preventScroll: true });
+  }
+  function renderPins() {
+    const state = debugState,
+      container = $("debugVariables");
+    if ($("debugPins")?.contains($("menu").anchor)) closeMenu();
+    $("debugPins")?.remove();
+    if (!pins.size || state?.stopId == null) return;
+    const list = el("section");
+    list.id = "debugPins";
+    list.append(el("b", "Pinned"));
+    for (const [key, pin] of pins) {
+      if (pin.thread !== state.selected) continue;
+      const index =
+        pin.activation == null
+          ? state.frame
+          : state.frames.findIndex((f) => f.activation === pin.activation);
+      const name = displayPath(pin.path),
+        line = el("div"),
+        value = el("code", "…");
+      const remove = button("Unpin " + name, () => {
+        pins.delete(key);
+        renderPins();
+      });
+      remove.textContent = "×";
+      const label = el("code", name);
+      label.title = name;
+      line.append(label, value, remove);
+      if (!list.isConnected) container.prepend(list);
+      list.append(line);
+      async function refresh() {
+        const row =
+          index < 0
+            ? null
+            : await playground.debugValue(
+                state.stopId,
+                index,
+                pin.path,
+                pin.root,
+              );
+        if (!line.isConnected || state.stopId !== debugState?.stopId) return;
+        if (pin.stop !== state.stopId) {
+          pin.previous = pin.value;
+          pin.stop = state.stopId;
+        }
+        const fields =
+          !row?.uninitialized &&
+          row?.children?.filter((c) => c.key).slice(0, 3);
+        pin.value =
+          !row?.text && fields?.length
+            ? fields.map((c) => c.name + " " + valueText(c)).join(", ")
+            : valueText(row);
+        const changed =
+          !!row && pin.previous != null && pin.previous !== pin.value;
+        value.title = value.textContent =
+          (changed ? pin.previous + " → " : "") + pin.value;
+        value.classList.toggle("changed", changed);
+        line.toggleAttribute("data-expired", !row);
+        if (row?.address != null) {
+          const more = button("Actions for " + name, () =>
+            pinMenu(more, row, pin.path, index),
+          );
+          more.textContent = "⋯";
+          more.setAttribute("aria-haspopup", "true");
+          line.insertBefore(more, remove);
+          line.oncontextmenu = (e) => {
+            e.preventDefault();
+            pinMenu(more, row, pin.path, index);
+          };
+        }
+      }
+      refresh().catch(() => (value.textContent = "Unavailable"));
+    }
+  }
+  async function runtimeHover(pos, id) {
+    const target = runtimePath(pos);
+    if (!target) return;
+    const { parts: path, root } = target,
+      { stopId, frame } = debugState;
+    // Resolve the root, even for an element or member. A matching spelling
+    // in another function must never expose actions on the paused storage.
+    const [row, definition] = await Promise.all([
+      playground.debugValue(stopId, frame, path),
+      languageQuery("definition", root),
+    ]);
+    if (
+      !row?.declaration ||
+      !definition?.range ||
+      definition.source !== undefined ||
+      id !== hoverId ||
+      debugState?.stopId !== stopId ||
+      debugState.frame !== frame
+    )
+      return;
+    const file = definition.path
+      ? "/lib/src/" + definition.path
+      : debugMainPath();
+    if (
+      row.declaration.path !== file ||
+      row.declaration.line !== definition.range.start.line + 1
+    )
+      return;
+    const box = valuePreview(row, displayPath(path));
+    valueActions(box, row, path, frame);
+    return box;
+  }
   async function showHover(pos, keyboard = false) {
     const id = hoverId;
+    function present(...nodes) {
+      hoverPopup.replaceChildren(...nodes);
+      if (touchEditor)
+        hoverPopup.append(
+          button("Dismiss symbol information", hideHover, "close"),
+        );
+      signaturePopup.hidden = true;
+      placePopup(hoverPopup, pos);
+    }
     try {
-      const result =
+      // Position once. Adding docs later can move Pin or Map out from
+      // under the pointer between pointerdown and click.
+      const [live, lookup] = await Promise.all([
+        debugState?.stopId != null
+          ? runtimeHover(pos, id).catch(() => null)
+          : null,
         (language === "zig" && zigKeyword(pos)) ||
-        (await languageQuery("hover", pos));
+          languageQuery("hover", pos).catch((error) => ({ error })),
+      ]);
       if (id !== hoverId) return;
+      if (lookup?.error && !live) throw lookup.error;
+      const result = lookup?.error ? null : lookup;
       const text = result?.contents?.value?.trim();
       if (!text) {
-        if (keyboard) notify("No symbol information here.");
+        if (live) present(live);
+        else if (keyboard) notify("No symbol information here.");
         return;
       }
       const [signature, ...paragraphs] = text.split(/\n\s*\n/);
@@ -5315,9 +7878,8 @@ export async function startEditor({
       if (language === "zig") appendZigLinks(actions, result);
       if (!result.keyword && !result.declaration?.startsWith("@"))
         actions.append(go);
-      hoverPopup.replaceChildren(content, actions);
-      signaturePopup.hidden = true;
-      placePopup(hoverPopup, pos);
+      if (live) content.prepend(live);
+      present(content, actions);
     } catch (error) {
       if (keyboard && id === hoverId)
         notify("Hover unavailable. " + error.message);
@@ -5359,6 +7921,126 @@ export async function startEditor({
   }
   const wrapper = editor.getWrapperElement();
   wrapper.id = "codeViewport";
+  if (touchEditor) {
+    // Browsers can drop the synthetic click following a flick. Activate only
+    // when the same row or placeholder is still under a stationary finger.
+    function onTap(parent, selector, activate) {
+      let target, start;
+      parent.addEventListener(
+        "touchstart",
+        (event) => {
+          target = event.touches.length === 1 && event.target.closest(selector);
+          start = event.timeStamp;
+        },
+        { passive: true },
+      );
+      for (const type of ["touchmove", "touchcancel"])
+        parent.addEventListener(
+          type,
+          () => {
+            target = null;
+          },
+          { passive: true },
+        );
+      parent.addEventListener(
+        "touchend",
+        (event) => {
+          if (!target || !event.cancelable || event.timeStamp - start > 350)
+            return;
+          const { clientX, clientY } = event.changedTouches[0];
+          if (
+            !target.contains(document.elementFromPoint(clientX, clientY)) ||
+            !activate(target)
+          )
+            return;
+          event.preventDefault();
+          event.stopPropagation();
+          target = null;
+        },
+        true,
+      );
+    }
+    onTap(touchHints, ".CodeMirror-hint", (row) => {
+      row.click();
+      return true;
+    });
+    onTap(wrapper, ".snippetField", (field) => {
+      const index = Number(field.dataset.field);
+      if (
+        !activeSnippet ||
+        !activeSnippet.fields[index] ||
+        activeSnippet.index === index
+      )
+        return false;
+      editor.focus();
+      return moveField(index - activeSnippet.index);
+    });
+    // Only a stationary, single-finger hold on a symbol requests information.
+    // Leave tap, selection, scrolling and pinch gestures to CodeMirror/the OS.
+    let hold, gesture;
+    const selecting = () =>
+      editor.somethingSelected() || !window.getSelection()?.isCollapsed;
+    function cancelHold() {
+      clearTimeout(hold);
+      gesture?.abort();
+    }
+    wrapper.addEventListener(
+      "touchstart",
+      (event) => {
+        cancelHold();
+        if (event.touches.length !== 1 || compilerTask || loadFailed) return;
+        const finger = event.touches[0],
+          pos = symbolAt(finger);
+        if (!pos) return;
+        // Highlighting may replace the pressed span before the finger lifts.
+        // The original target still gets touchend even after it leaves the DOM.
+        gesture = new AbortController();
+        const { signal } = gesture;
+        let held = false;
+        const selected = selecting();
+        event.target.addEventListener(
+          "touchmove",
+          (e) => {
+            const current = e.touches[0];
+            if (
+              e.touches.length !== 1 ||
+              Math.hypot(
+                current.clientX - finger.clientX,
+                current.clientY - finger.clientY,
+              ) > 8
+            )
+              cancelHold();
+          },
+          { signal, passive: true },
+        );
+        event.target.addEventListener("touchcancel", cancelHold, {
+          signal,
+          passive: true,
+        });
+        event.target.addEventListener(
+          "touchend",
+          (e) => {
+            if (held && e.cancelable) e.preventDefault();
+            cancelHold();
+          },
+          { signal, passive: false },
+        );
+        hold = setTimeout(() => {
+          held = true;
+          if (!selected && !selecting()) keyboardHover(pos);
+        }, 500);
+      },
+      { passive: true },
+    );
+    for (const event of [
+      "scroll",
+      "cursorActivity",
+      "changes",
+      "swapDoc",
+      "blur",
+    ])
+      editor.on(event, cancelHold);
+  }
   // Label the prompt that Vim creates for each command or search.
   wrapper.addEventListener("focusin", ({ target }) => {
     if (target.matches(".CodeMirror-dialog-bottom input")) {
@@ -5370,8 +8052,15 @@ export async function startEditor({
       );
     }
   });
-  wrapper.addEventListener("mousemove", (event) => {
-    if (event.buttons || compilerTask || loadFailed) return;
+  wrapper.addEventListener("pointermove", (event) => {
+    if (
+      event.pointerType === "touch" ||
+      event.buttons ||
+      compilerTask ||
+      loadFailed
+    )
+      return;
+    if (event.target.closest(".debugResult")) return;
     const pos = symbolAt(event);
     const key = pos && pos.line + "/" + pos.ch;
     if (key && key === hoverKey) {
@@ -5404,6 +8093,21 @@ export async function startEditor({
     },
     true,
   );
+  wrapper.addEventListener("click", (event) => {
+    if (
+      event.button !== 0 ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.altKey ||
+      event.shiftKey ||
+      event.defaultPrevented ||
+      editor.somethingSelected()
+    )
+      return;
+    const call = event.target.closest("[data-debug-column]");
+    if (call && debugHighlight?.doc === editor.getDoc())
+      debugAction("stepIn", Number(call.dataset.debugColumn));
+  });
   function leaveHover() {
     if (hoverPopup.hidden) return hideHover();
     clearTimeout(hoverTimer);
@@ -5419,7 +8123,7 @@ export async function startEditor({
     navigationId++;
   });
   window.addEventListener("blur", hideHover);
-  window.addEventListener("resize", hideHover);
+  if (!touchEditor) window.addEventListener("resize", hideHover);
   document.addEventListener(
     "keydown",
     (event) => {
@@ -5495,7 +8199,11 @@ export async function startEditor({
         select,
       },
     });
+    $("debug").hidden = language === "rs";
+    $("debug").disabled =
+      language === "rs" || !interactive || (busy && !debugging);
     if (language === "rs") {
+      $("target").classList.remove("enabled");
       $("target").textContent = "Single-threaded";
       $("toolchain").textContent = "wasm32-wasip1 · rust-analyzer";
       $("checks").textContent = "Rust 2024";
@@ -5512,7 +8220,7 @@ export async function startEditor({
       : "Single-threaded";
     $("target").classList.toggle("enabled", interactive);
     const menu = standards[language];
-    const preview = menu && ["c2y", "c++26"].includes(menu.value);
+    const preview = menu && previewStandards.has(menu.value);
     $("toolchain").textContent =
       "wasm32-wasi  ·  " +
       (menu
@@ -5552,19 +8260,59 @@ export async function startEditor({
             : example
               ? "Temporary · Kept in this tab"
               : "Spaces: " + editor.getOption("indentUnit");
+    updateVimHint();
   }
+  function updateVimHint() {
+    const hint = $("vimHint"),
+      focus = document.activeElement;
+    hint.textContent = "";
+    if (!vimEnabled) return;
+    if ($("tree").contains(focus)) {
+      hint.textContent = "j k move · Enter open · q return";
+      return;
+    }
+    if (focus !== editor.getInputField()) return;
+    const mode = $("vimMode").dataset.mode;
+    if (mode === "normal" && library?.page) {
+      hint.textContent = [
+        canNavigate(-1) && "Ctrl+O back",
+        canNavigate(1) && "Ctrl+I forward",
+        "q close",
+      ]
+        .filter(Boolean)
+        .join(" · ");
+    } else if (mode === "insert") {
+      hint.textContent = editor.state.completionActive
+        ? "Ctrl+N/P move · Enter accept"
+        : "Esc to Normal";
+    } else if (
+      vimOptions.hints &&
+      leaderMaps.size &&
+      (mode === "normal" || mode === "visual")
+    ) {
+      const action = leaderMaps.get(vimOptions.leader.repeat(2));
+      const label =
+        action?.id === "commands"
+          ? "palette"
+          : action?.id === "quick"
+            ? "files"
+            : "";
+      hint.textContent =
+        leaderName() +
+        " shortcuts" +
+        (label ? " · " + displayKey(doubleLeader) + " " + label : "");
+    }
+  }
+  document.addEventListener("focusin", updateVimHint);
+  document.addEventListener("focusout", updateVimHint);
+  editor.on("startCompletion", updateVimHint);
+  editor.on("endCompletion", updateVimHint);
 
   const openedGroups = new Set(["Basics"]);
   function updateExampleHint(item, name, doc) {
     const spec = examples[language][name];
     if (!spec) return;
-    const hint = spec.race
-      ? "No data race detector"
-      : spec.diagnostic
-        ? spec.code
-          ? "Expected runtime error"
-          : "Expected leak report"
-        : "";
+    const hint = spec.hint || "";
     if (!hint) return;
     const original = !doc || doc.isClean();
     item.title = original ? name + " · " + hint : name;
@@ -5724,8 +8472,9 @@ export async function startEditor({
     fileDirty = false,
     saveTimer,
     lineEnd = "\n";
-  const expanded = new Set(),
-    fileDocs = new Map();
+  const expanded = new Set();
+  let fileDocs = new Map();
+  const debugMarks = new WeakMap();
   const leaf = (path) => path.split("/").pop();
   const parent = (path) => path.substring(0, path.lastIndexOf("/"));
   const join = (base, name) => (base ? base + "/" + name : name);
@@ -5761,6 +8510,16 @@ export async function startEditor({
     fileDirty = false;
   }
   function mainSourceChanged(compiling = false) {
+    if (debugging && debugState) {
+      const stale = sourceDoc.getValue() !== debugSnapshot;
+      if (stale !== debugStale) {
+        debugStale = stale;
+        hideRunHere();
+        hideHover();
+        if (!stale) syncBreakpoints();
+        renderDebugger({ ...debugState, reason: "edit" });
+      }
+    }
     jumps.length = futureJumps.length = 0;
     const item = $("catalog").querySelector("button.active");
     if (item) updateExampleHint(item, example, sourceDoc);
@@ -5861,6 +8620,7 @@ export async function startEditor({
       standard.manual.path = filePath;
     }
     library = standard;
+    if (library?.page && !library.manual) referenceTab = library;
     filePath = library ? null : path;
     if (closeTab) previewPath = "";
     if (path) previewPath = path;
@@ -5889,6 +8649,13 @@ export async function startEditor({
     const file = fileDocs.get(path);
     binary = !!file?.binary;
     lineEnd = file?.eol || "\n";
+    if (library) {
+      const saved = activeDirectory.debugLibraries.get(activeDebugPath());
+      if (saved && library.doc !== saved.doc) {
+        if (library.raw === library.doc) library.raw = saved.doc;
+        library.doc = saved.doc;
+      }
+    }
     const doc = library?.doc ?? file?.doc ?? sourceDoc;
     // Highlighting the parentheses in links like read(2) would replace the
     // clicked span between mousedown and mouseup, cancelling the click.
@@ -5897,11 +8664,9 @@ export async function startEditor({
     // The bundled Vim search parser also reads this flag instead of inferring
     // case sensitivity from capital letters in the query.
     editor.state.playgroundFoldCase = editor.getMode().name !== "source";
-    editor.setOption(
-      "lineWrapping",
-      !!library?.manual || !!library?.page || !!library?.trace,
-    );
+    editor.setOption("lineWrapping", !!library?.manual || !!library?.page);
     editor.setOption("readOnly", !!library || binary || (!!path && busy));
+    if (touchEditor) updateTouchTools();
     editor
       .getInputField()
       .setAttribute(
@@ -6049,8 +8814,8 @@ export async function startEditor({
       tab.append(link, close);
       strip.append(tab);
     }
-    for (const item of docTabs.values()) {
-      if (!inContext(item)) continue;
+    for (const item of [...docTabs.values(), referenceTab]) {
+      if (!item || !inContext(item)) continue;
       const active = item === library;
       const tab = el(
         "div",
@@ -6059,7 +8824,7 @@ export async function startEditor({
       );
       const link = button(
         item.path + " (read only)",
-        () => activateDoc(item),
+        () => (item.book || item.manual ? activateDoc(item) : resumeDoc(item)),
         "book",
       );
       link.setAttribute("aria-pressed", String(active));
@@ -6465,7 +9230,9 @@ export async function startEditor({
           }
         previewPath = renamed(previewPath);
         commit();
-        fileDocs.clear();
+        fileDocs = new Map(
+          [...fileDocs].map(([p, file]) => [renamed(p), file]),
+        );
         openFile(renamed(filePath));
       },
       "Rename",
@@ -6601,9 +9368,10 @@ export async function startEditor({
   $("uploadFiles").onclick = () => chooseFiles();
   $("clearFiles").onclick = clearFiles;
 
-  function status(view, text, kind = "") {
-    view.badge.textContent = text;
-    view.badge.title = text;
+  function status(view, text, kind = "", label = compactStatus[text] ?? text) {
+    view.badge.textContent = label;
+    view.tab.title = view.badge.title = text;
+    view.badge.setAttribute("aria-label", text);
     view.badge.dataset.kind = kind;
     view.log.dataset.kind = kind;
   }
@@ -6685,7 +9453,7 @@ export async function startEditor({
   function* sourceLocations(text) {
     if (!text.includes(mainName() + ":") && !text.includes("lib/src/")) return;
     const pattern =
-      /(?<![\w./\\-])(?:\.?\/)?(lib\/src\/[^:\r\n]+|main\.(?:zig|cpp|c)):(\d+)(?::(\d+))?(?!\w|:\d)/g;
+      /(?<![\w./\\-])(?:\.?\/)?(lib\/src\/[^:\r\n]+|main\.(?:zig|cpp|c|rs)):(\d+)(?::(\d+))?(?!\w|:\d)/g;
     for (const match of text.matchAll(pattern)) {
       const [label, name, row, column] = match;
       const path = projectPath(name);
@@ -6846,7 +9614,7 @@ export async function startEditor({
   function showDiagnostics(text, container, failed) {
     clearDiagnostics();
     const locations =
-      /^(?:\.?\/)?(lib\/src\/[^:\r\n]+|main\.(?:zig|cpp|c)):(\d+)(?::(\d+))?: (warning|(?:fatal )?error): (.+)$/gm;
+      /^(?:\.?\/)?(lib\/src\/[^:\r\n]+|main\.(?:zig|cpp|c|rs)):(\d+)(?::(\d+))?: (warning|(?:fatal )?error): (.+)$/gm;
     const fragment = document.createDocumentFragment(),
       byLine = new Map();
     let start = 0,
@@ -6924,36 +9692,153 @@ export async function startEditor({
       appendLinkedText(fragment, text.slice(start), true);
       container.replaceChildren(fragment);
     }
-    const count = errors || warnings,
-      label = errors ? "error" : "warning";
-    const summary = count ? count + " " + label + (count > 1 ? "s" : "") : "";
+    const summary = [
+      errors && errors + " error" + (errors === 1 ? "" : "s"),
+      warnings && warnings + " warning" + (warnings === 1 ? "" : "s"),
+    ]
+      .filter(Boolean)
+      .join(", ");
     updateMapMarks();
     refreshProblems();
     checkStatus(
-      summary || (failed ? "Failed" : "Checked"),
+      summary || (failed ? "Check failed" : "No compiler diagnostics."),
       failed ? "bad" : warnings ? "warning" : "ok",
-      text.trim() ||
-        (failed ? "Check failed" : "No compiler diagnostics. Check again"),
+      text.trim(),
     );
-    return summary;
+    return { summary, errors, warnings };
   }
 
-  // Only compiler messages feed the Build log and the editor's diagnostic count.
-  function showBuildReport(text, label, failed, result) {
+  // Run style checks alongside compilation. A cached build may finish first.
+  // Retain the compiler text so a late reply or a preference change can
+  // refresh this report without a rebuild or switching the user's console.
+  let currentReport;
+  function beginBuildReport() {
+    currentReport = { revision, styles: new Map() };
+    refreshStyleWarnings();
+  }
+  function styleWarningText(doc, name, warnings) {
+    const encoder = new TextEncoder();
+    return warnings
+      .map(
+        ({
+          range: {
+            start: { line, character },
+            end,
+          },
+          message,
+        }) => {
+          const source = doc.getLine(line);
+          if (source == null) return "";
+          // Compiler locations count UTF-8 bytes from one. The language
+          // workers give us zero-based UTF-16 offsets.
+          const prefix = source.slice(0, character);
+          const column = encoder.encode(prefix).length + 1;
+          const location = name + ":" + (line + 1) + ":" + column;
+          const heading = location + ": warning: " + message + " [style]\n";
+          if (source.length > 240) return heading;
+          const number = String(line + 1).padStart(5);
+          const indent = prefix.replace(/[^\t]/g, " ");
+          const span =
+            end.line === line ? Math.max(1, end.character - character) : 1;
+          return (
+            heading +
+            number +
+            " | " +
+            source +
+            "\n" +
+            " ".repeat(number.length) +
+            " | " +
+            indent +
+            "^" +
+            "~".repeat(span - 1) +
+            "\n"
+          );
+        },
+      )
+      .join("");
+  }
+  function refreshStyleWarnings() {
+    const report = currentReport;
+    if (!report || report.revision !== revision) return;
+    const enabled = language !== "rs" && modeOptions("analysis").styleWarnings;
+    const changed = report.enabled !== enabled;
+    report.enabled = enabled;
+    if (enabled) {
+      const paths = [""];
+      if (filePath && !binary && projectSource(filePath)) paths.push(filePath);
+      for (const path of paths) {
+        if (report.styles.has(path)) continue;
+        report.styles.set(path, "");
+        const uri = path
+          ? "file:///project/" +
+            path.split("/").map(encodeURIComponent).join("/")
+          : undefined;
+        const name = path ? "lib/src/" + path : mainName();
+        playground
+          .lsp({
+            ...buildOptions(),
+            method: "styleDiagnostics",
+            source: sourceDoc.getValue(),
+            uri,
+          })
+          .then((warnings) => {
+            if (
+              report !== currentReport ||
+              report.revision !== revision ||
+              !warnings?.length
+            )
+              return;
+            const doc = sourceDocument(path);
+            if (!doc) return;
+            report.styles.set(path, styleWarningText(doc, name, warnings));
+            if (report.enabled && report.label) renderBuildReport(report);
+          })
+          .catch(() => {}); // A language worker failure must not fail the build.
+      }
+    }
+    if (changed && report.label) renderBuildReport(report);
+  }
+  editor.on("swapDoc", () => queueMicrotask(refreshStyleWarnings));
+  function renderBuildReport({ compilerText, label, failed, enabled, styles }) {
+    const extra = enabled ? [...styles.values()].join("") : "";
+    // When combining results, replace Clang's trailing compiler-only count
+    // with the same total used by the Build tab and Problems.
+    let text = compilerText;
+    if (extra) {
+      text = text
+        .replace(
+          /(?:^|\n)(?:\d+ warnings?(?: and \d+ errors?)?|\d+ errors?) generated\.\s*$/,
+          "",
+        )
+        .trimEnd();
+      text += (text ? "\n" : "") + extra;
+    }
     const report = el(
       "span",
       text || (failed ? label : "No compiler diagnostics."),
       failed ? "diagnostic" : text ? "warning" : "stdout",
     );
     build.log.replaceChildren(report);
-    const summary =
-      busy && changedDuringRun ? "" : showDiagnostics(text, report, failed);
-    build.log.scrollTop = 0;
+    const { summary, errors, warnings } =
+      busy && changedDuringRun ? {} : showDiagnostics(text, report, failed);
+    if (extra && summary) report.append(summary + "\n");
+    const count = errors || (!failed && warnings);
+    const compact = count
+      ? (count > 999 ? "999+" : count) + (errors ? " err" : " warn")
+      : (compactStatus[label] ?? label);
     status(
       build,
-      failed ? label : summary || label,
+      summary ? label + " · " + summary : label,
       failed ? "bad" : text ? "warning" : "ok",
+      compact,
     );
+  }
+  function showBuildReport(text, label, failed, result) {
+    const report =
+      currentReport?.revision === revision && !interrupted ? currentReport : {};
+    Object.assign(report, { compilerText: text, label, failed });
+    renderBuildReport(report);
+    build.log.scrollTop = 0;
     if (result.compileMs != null)
       showMetrics(result, result.name === "Running" ? "Run" : null);
     if (failed) selectConsole(build);
@@ -6965,8 +9850,15 @@ export async function startEditor({
   async function formattingEdits(source) {
     if (language === "rs") return [];
     try {
+      const { sortImports, autofix, autoInclude, removeUnusedIncludes } =
+        modeOptions("format");
+      const options =
+        language === "zig"
+          ? { autofix, organizeImports: sortImports }
+          : { autoInclude, removeUnusedIncludes, sortIncludes: sortImports };
       return await playground.lsp({
         ...buildOptions(),
+        ...options,
         method: "formatting",
         source,
       });
@@ -7013,23 +9905,28 @@ export async function startEditor({
     checkTask,
     revision = 0,
     changedDuringRun = false;
-  function checkStatus(
-    text = "Check",
-    kind = "",
-    detail = "Check without running",
-  ) {
-    const check = $("check"),
-      label = check.querySelector("span");
+  function updateCheckTitle() {
+    const check = $("check");
+    check.title = [
+      shortcutTitle("Check without running", "check"),
+      check.ariaDescription,
+      check.dataset.detail,
+    ]
+      .filter(Boolean)
+      .join("\n");
+  }
+  function checkStatus(text = "", kind = "", detail = "") {
+    const check = $("check");
     if (
-      label.textContent === text &&
+      check.ariaDescription === text &&
       check.dataset.kind === kind &&
       check.dataset.detail === detail
     )
       return;
-    label.textContent = text;
+    check.ariaDescription = text;
     check.dataset.kind = kind;
     check.dataset.detail = detail;
-    check.title = shortcutTitle(detail, "check");
+    updateCheckTitle();
   }
   function cancelCheck() {
     clearTimeout(checkTimer);
@@ -7041,6 +9938,7 @@ export async function startEditor({
   }
   function scheduleCheck() {
     revision++;
+    currentReport = null;
     clearTimeout(checkTimer);
     checkStatus();
     if (busy) {
@@ -7078,8 +9976,16 @@ export async function startEditor({
       if (current !== revision || busy || checkTask) return;
     }
     saveFile();
-    const task = { revision, manual, cancelled: false };
+    // Warm just one executable. Debug needs library sources and extra stops,
+    // so a normal build cannot serve a draft being edited with breakpoints.
+    const debug =
+      language !== "rs" &&
+      !manual &&
+      interactive &&
+      breakpointLines().length > 0;
+    const task = { revision, manual, debug, cancelled: false };
     checkTask = task;
+    currentReport = null;
     build.log.replaceChildren();
     status(build, "Checking…", "busy");
     checkStatus("Checking…", "busy");
@@ -7097,10 +10003,12 @@ export async function startEditor({
         applyFormatting(edits, true);
         task.revision = revision;
       }
+      beginBuildReport();
       const result = await compiler().run({
         ...buildOptions(),
         source: sourceDoc.getValue(),
         compileOnly: true,
+        debug: task.debug,
         captureOutput: false,
         onEvent(event) {
           if (event.type === "output" || event.type === "warning")
@@ -7145,6 +10053,7 @@ export async function startEditor({
       row = 0,
       column = 0,
       widest = 0,
+      scrolling,
       follow = true;
     let frame,
       lastPaint = 0,
@@ -7256,13 +10165,19 @@ export async function startEditor({
       }
       schedule();
     }
-    function finish() {
-      eof = el("span", undefined, "outputEof");
-      eof.title = blocks.at(-1).text.endsWith("\n")
-        ? "End of output after a newline"
-        : "End of output without a final newline";
-      eof.setAttribute("role", "img");
-      eof.setAttribute("aria-label", eof.title);
+    function finish(markEnd) {
+      if (scrolling === "return" && follow) {
+        follow = false;
+        y.position = 0;
+      }
+      if (markEnd) {
+        eof = el("span", undefined, "outputEof");
+        eof.title = blocks.at(-1).text.endsWith("\n")
+          ? "End of output after a newline"
+          : "End of output without a final newline";
+        eof.setAttribute("role", "img");
+        eof.setAttribute("aria-label", eof.title);
+      }
       schedule(true);
     }
     function renderRow(line, first, last) {
@@ -7297,7 +10212,9 @@ export async function startEditor({
       if (log.scrollTop !== y.last) {
         y.last = log.scrollTop;
         y.position = y.last * y.scale;
-        follow = y.last >= log.scrollHeight - log.clientHeight - 2;
+        follow =
+          scrolling !== "top" &&
+          y.last >= log.scrollHeight - log.clientHeight - 2;
       }
       if (log.scrollLeft !== x.last) {
         x.last = log.scrollLeft;
@@ -7427,7 +10344,7 @@ export async function startEditor({
           0,
           Math.min(axis.limit, axis.position + delta * unit),
         );
-        if (axis === y) follow = y.position >= y.limit;
+        if (axis === y) follow = scrolling !== "top" && y.position >= y.limit;
         event.preventDefault();
         schedule(true);
       },
@@ -7437,7 +10354,8 @@ export async function startEditor({
     function clear() {
       cancelAnimationFrame(frame);
       frame = eof = undefined;
-      follow = true;
+      scrolling = editorPrefs.outputScroll;
+      follow = scrolling !== "top";
       row = column = widest = lastPaint = 0;
       for (const axis of [x, y]) {
         axis.position = axis.last = 0;
@@ -7521,9 +10439,11 @@ export async function startEditor({
       );
   }
   function clearConsole(view) {
-    if (view === tests) return;
     if (view === output) outputHistory.clear();
-    else view.log.replaceChildren();
+    else {
+      currentReport = null;
+      view.log.replaceChildren();
+    }
     if (view.badge.dataset.kind !== "busy") status(view, "Ready");
   }
   function resetConsole() {
@@ -7587,13 +10507,13 @@ export async function startEditor({
       interrupted = true;
       signalControls(true);
     }
-    if (name !== "SIGKILL") status(output, name + " sent", "busy");
+    if (name !== "SIGKILL") status(output, name + " sent", "busy", "↑" + name);
   }
   function stopProgram() {
     if (language === "rs") return rust.stop();
     if (!executing) {
       interrupted = true; // Stop also covers a pending formatter request.
-      return compiler().stop();
+      return playground.stop();
     }
     sendSignal(interrupted || !interactive ? "SIGKILL" : "SIGINT");
   }
@@ -7652,8 +10572,3710 @@ export async function startEditor({
         closeSignals();
     });
   window.addEventListener("resize", closeSignals);
+  // The compiler mounts project files at /lib/src in all three languages.
+  // Clang's main lives at the filesystem root. Use full paths for DWARF,
+  // including for read-only SDK definitions and the raw Zig std source view.
+  function debugMainPath() {
+    return (language === "zig" ? "/lib/src/" : "/") + mainName();
+  }
+  function activeDebugPath() {
+    if (language === "rs") return null;
+    if (library) {
+      if (library.uri?.startsWith("file:///"))
+        return decodeURIComponent(library.uri.slice(7));
+      if (
+        library.collection === "std" &&
+        library.doc === library.raw &&
+        library.page.file
+      )
+        return "/lib/" + library.page.file;
+      return null;
+    }
+    return binary ? null : filePath ? "/lib/src/" + filePath : debugMainPath();
+  }
+  function debugName(path) {
+    if (path === debugMainPath()) return sourceName();
+    return path?.replace(/^\/lib\/src\//, "") || "?";
+  }
+  function debugDocument(path, follow = false) {
+    const project =
+      path === debugMainPath()
+        ? ""
+        : path?.startsWith("/lib/src/")
+          ? path.slice(9)
+          : null;
+    if (project !== null) {
+      const doc = sourceDocument(project);
+      if (doc && follow && editor.getDoc() !== doc) {
+        for (let dir = parent(project); dir; dir = parent(dir))
+          expanded.add(dir);
+        openFile(project);
+      }
+      return doc;
+    }
+    if (path && path === activeDebugPath()) return editor.getDoc();
+    const tab = activeDirectory.debugLibraries.get(path);
+    if (tab && follow) openFile("", false, tab);
+    return tab?.doc;
+  }
+  function* debugDocuments() {
+    yield [debugMainPath(), sourceDoc];
+    for (const [path, file] of fileDocs)
+      if (!file.binary) yield ["/lib/src/" + path, file.doc];
+    for (const [path, tab] of activeDirectory.debugLibraries)
+      yield [path, tab.doc];
+  }
+  function breakpointLines() {
+    const result = [];
+    for (const [path, doc] of debugDocuments()) {
+      const marks = debugMarks.get(doc);
+      if (!marks) continue;
+      for (const handle of marks) {
+        const index = doc.getLineNumber(handle);
+        if (index == null || !handle.gutterMarkers?.debugGutter)
+          marks.delete(handle);
+        else
+          result.push(
+            doc === sourceDoc ? index + 1 : { path, line: index + 1 },
+          );
+      }
+      if (!marks.size) debugMarks.delete(doc);
+    }
+    return result;
+  }
+  function syncBreakpoints() {
+    if (debugging && sourceDoc.getValue() === debugSnapshot)
+      playground.debugCommand("breakpoints", { lines: breakpointLines() });
+  }
+  function toggleBreakpoint(line) {
+    const path = activeDebugPath(),
+      doc = editor.getDoc();
+    if (!path) return;
+    const marks = debugMarks.get(doc) ?? new Set();
+    const handle = doc.getLineHandle(line);
+    if (!handle) return;
+    const marked = editor.lineInfo(line)?.gutterMarkers?.debugGutter;
+    const dot = el("span", "●", "debugPoint");
+    dot.title = "Breakpoint in " + debugName(path) + " on line " + (line + 1);
+    editor.setGutterMarker(line, "debugGutter", marked ? null : dot);
+    if (marked) marks.delete(handle);
+    else marks.add(handle);
+    if (marks.size) debugMarks.set(doc, marks);
+    else debugMarks.delete(doc);
+    if (library) {
+      const tabs = activeDirectory.debugLibraries;
+      if (marks.size)
+        tabs.set(path, {
+          uri: "file://" + path,
+          path: library.page?.file || library.path,
+          doc,
+        });
+      else tabs.delete(path);
+    }
+    syncBreakpoints();
+    // The first breakpoint can be added after the ordinary check finished.
+    if (
+      interactive &&
+      !busy &&
+      !checkTask &&
+      !marked &&
+      breakpointLines().length === 1
+    )
+      scheduleCheck();
+  }
+  function clearBreakpoints() {
+    if (debugging && debugState?.dataBreakpoints?.length)
+      setWriteBreakpoints([]);
+    for (const [, doc] of debugDocuments())
+      if (debugMarks.has(doc)) {
+        doc.clearGutter("debugGutter");
+        debugMarks.delete(doc);
+      }
+    activeDirectory.debugLibraries.clear();
+    syncBreakpoints();
+  }
+  editor.on("gutterClick", (cm, line, gutter) => {
+    if (gutter === "debugGutter" || gutter === "CodeMirror-linenumbers")
+      toggleBreakpoint(line);
+  });
+  function runToUnavailable() {
+    return (
+      debugUnavailable("runTo") ||
+      (debugState.stopId == null
+        ? "Pause a runtime thread first"
+        : !activeDebugPath()
+          ? "Open a source file"
+          : sourceDoc.getValue() !== debugSnapshot
+            ? "Restart Debug after editing"
+            : "")
+    );
+  }
+  function runToLine(line) {
+    const why = runToUnavailable();
+    if (why) return notify(why);
+    playground.debugCommand("runTo", {
+      id: debugState.selected,
+      stopId: debugState.stopId,
+      path: activeDebugPath(),
+      line: line + 1,
+    });
+  }
+  const runHere = button("Run to cursor", () =>
+    runToLine(Number(runHere.dataset.line)),
+  );
+  runHere.id = "runHere";
+  runHere.textContent = "▶";
+  runHere.hidden = true;
+  runHere.onmousedown = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+  };
+  wrapper.append(runHere);
+  function hideRunHere() {
+    runHere.hidden = true;
+  }
+  wrapper.addEventListener("pointerleave", hideRunHere);
+  editor.on("scroll", hideRunHere);
+  editor.on("swapDoc", hideRunHere);
+  editor.on("changes", hideRunHere);
+  wrapper.addEventListener("pointermove", (e) => {
+    if (
+      !debugging ||
+      debugStale ||
+      debugState?.stopId == null ||
+      e.buttons ||
+      !activeDebugPath()
+    )
+      return hideRunHere();
+    if (e.target === runHere) return;
+    const pos = editor.coordsChar(
+      { left: e.clientX, top: e.clientY },
+      "window",
+    );
+    const targets = debugRunLines?.get(activeDebugPath());
+    if (
+      pos.outside ||
+      !editor.getLine(pos.line)?.trim() ||
+      (targets && !targets.has(pos.line + 1))
+    )
+      return hideRunHere();
+    const gutter = wrapper.querySelector(".debugRunGutter");
+    if (!gutter) return;
+    const box = wrapper.getBoundingClientRect(),
+      caret = editor.charCoords({ line: pos.line, ch: 0 }, "window");
+    runHere.style.left = gutter.getBoundingClientRect().left - box.left + "px";
+    runHere.style.top = caret.top - box.top + "px";
+    runHere.style.height = caret.bottom - caret.top + "px";
+    runHere.dataset.line = pos.line;
+    runHere.title = shortcutTitle(
+      "Run to line " + (pos.line + 1),
+      "debugRunTo",
+    );
+    runHere.hidden = false;
+  });
+  function clearDebugLine() {
+    if (!debugHighlight) return;
+    const { doc, line, calls, results } = debugHighlight;
+    debugHighlight = null;
+    editor.operation(() => {
+      for (const call of calls) call.mark.clear();
+      for (const result of results) result.clear();
+      doc.removeLineClass(line, "background", "debugLine");
+    });
+  }
+  const compiledMarks = [];
+  function clearCompiledMarks() {
+    if (compiledMarks.length)
+      editor.operation(() => {
+        for (const mark of compiledMarks) mark.clear();
+        compiledMarks.length = 0;
+      });
+  }
+  editor.on("changes", clearCompiledMarks);
+  function markCompiledBlocks(sources) {
+    const styles = {
+      comptime: [
+        "debugComptime",
+        "Evaluated during compilation. Set a breakpoint to replay recorded snapshots.",
+      ],
+      unrolled: [
+        "debugUnrolled",
+        "Unrolled at compile time. Break on the header for the incoming values or the closing brace for the result.",
+      ],
+      noStop: [
+        "debugNoStop",
+        "No separate runtime stop in this branch. It may have been folded or merged with another statement.",
+      ],
+    };
+    editor.operation(() => {
+      for (const { path, ranges } of sources) {
+        const doc = debugDocument(path);
+        if (!doc) continue;
+        for (const { from, to, kind } of ranges) {
+          const [className, title] = styles[kind];
+          compiledMarks.push(doc.markText(from, to, { className, title }));
+        }
+      }
+    });
+  }
+  function debugCallRange(doc, line, column) {
+    if (!column) return;
+    const { ch } = sourcePosition(line, column, doc),
+      text = doc.getLine(line);
+    // Clang points at the callee. Zig usually points at its opening paren.
+    // Use the compiler's column even if the same name occurs more than once.
+    const before = language === "zig" && text[ch] === "(";
+    const prefix = before
+      ? ""
+      : (text.slice(ch).match(/^\(\s*[*&]?\s*/)?.[0] ?? "");
+    const name = before
+      ? text
+          .slice(0, ch)
+          .match(/(?:@"(?:[^"\\]|\\.)*"|[\p{ID_Continue}$]+)\s*$/u)
+      : text
+          .slice(ch + prefix.length)
+          .match(
+            /^(?:@"(?:[^"\\]|\\.)*"|[\p{ID_Start}_$][\p{ID_Continue}$]*)/u,
+          );
+    if (!name) return;
+    const start = before ? name.index : ch + prefix.length;
+    return {
+      from: { line, ch: start },
+      to: { line, ch: start + name[0].trimEnd().length },
+    };
+  }
+  function cursorStepColumn() {
+    if (debugHighlight?.doc !== editor.getDoc() || editor.somethingSelected())
+      return;
+    const pos = editor.getCursor();
+    return debugHighlight.calls.find(
+      ({ from, to }) =>
+        pos.line === from.line && pos.ch >= from.ch && pos.ch < to.ch,
+    )?.column;
+  }
+  function markResult(doc, line, row) {
+    const range = debugCallRange(doc, line, row.column);
+    if (!range) return;
+    const text = doc.getLine(line);
+    const open = text.indexOf("(", range.to.ch);
+    if (open < 0) return;
+    const bracket = doc
+      .getEditor()
+      ?.findMatchingBracket(CM.Pos(line, open), { afterCursor: true });
+    if (!bracket?.match) return;
+    const pos = CM.Pos(bracket.to.line, bracket.to.ch + 1);
+    const widget = el("span", "→ " + row.value, "inlayHint debugResult");
+    const name = doc.getRange(range.from, range.to) + "()";
+    widget.setAttribute("aria-label", name + " returned " + row.value);
+    const show = () => {
+      hideHover();
+      hoverPopup.replaceChildren(valuePreview(row, name));
+      placePopup(hoverPopup, pos);
+    };
+    widget.onpointerenter = widget.onclick = show;
+    return doc.setBookmark(pos, { widget, handleMouseEvents: true });
+  }
+  async function showDebugLocation(frame, follow, location) {
+    const { path, line } = frame;
+    let doc = debugDocument(path, follow);
+    if (
+      !doc &&
+      follow &&
+      /^\/(?:lib\/std|usr\/include|libc\/stdio)\//.test(path)
+    ) {
+      // A user navigation, another stop or a new run wins over a late reply.
+      const navigation = navigationId,
+        stop = debugState.stopId;
+      const source = await playground.debugSource(path);
+      const current = debugState?.frames?.[debugState.frame];
+      if (
+        source == null ||
+        navigation !== navigationId ||
+        stop !== debugState?.stopId ||
+        current?.path !== path ||
+        current.line !== line ||
+        sourceDoc.getValue() !== debugSnapshot
+      )
+        return;
+      const tab = {
+        uri: "file://" + path,
+        path: path.replace(/^\/(lib|usr\/include)\//, ""),
+        doc: new CM.Doc(source, modes[language]),
+      };
+      activeDirectory.debugLibraries.set(path, tab);
+      doc = debugDocument(path, true);
+    }
+    if (!doc || line < 1 || line > doc.lineCount()) return;
+    clearDebugLine();
+    const calls = [];
+    let range;
+    editor.operation(() => {
+      const results = [];
+      debugHighlight = {
+        doc,
+        line: doc.addLineClass(line - 1, "background", "debugLine"),
+        calls,
+        results,
+      };
+      for (const row of frame.returns || []) {
+        const mark = markResult(doc, line - 1, row);
+        if (mark) results.push(mark);
+      }
+      for (const column of location?.stepColumns ?? []) {
+        const target = debugCallRange(doc, line - 1, column);
+        if (!target) continue;
+        const { from, to } = target,
+          primary = column === location.stepColumn;
+        if (primary) range = target;
+        const mark = doc.markText(from, to, {
+          className: primary ? "debugCall" : "debugChoice",
+          attributes: { "data-debug-column": String(column) },
+          title: "Click to step into " + doc.getRange(from, to),
+        });
+        calls.push({ from, to, column, mark });
+      }
+    });
+    if (follow && editor.getDoc() === doc) {
+      const pos = range?.from ?? { line: line - 1, ch: 0 };
+      for (const mark of doc.findMarksAt(pos)) if (mark.__isFold) mark.clear();
+      editor.scrollIntoView(range ?? pos, 40);
+    }
+  }
+  function debugSizeTitle() {
+    const control = $("debugExpand"),
+      full = $("work").classList.contains("debugFull");
+    const label = full ? "Restore split view" : "Expand debugger";
+    control.setAttribute("aria-pressed", String(full));
+    control.setAttribute("aria-label", label);
+    control.title = shortcutTitle(
+      full ? label + " (Esc)" : label,
+      "debugExpand",
+    );
+  }
+  function revealInspector() {
+    const work = $("work"),
+      pane = $("debugPane");
+    if (
+      pane.hidden ||
+      !work.classList.contains("debugStacked") ||
+      work.classList.contains("debugFull")
+    )
+      return;
+    const bounds = work.getBoundingClientRect(),
+      dock = pane.getBoundingClientRect();
+    if (dock.bottom > bounds.bottom)
+      work.scrollTop += dock.bottom - bounds.bottom;
+    else if (dock.top < bounds.top) work.scrollTop += dock.top - bounds.top;
+  }
+  function toggleDebugSize() {
+    const full = $("work").classList.toggle("debugFull");
+    debugSizeTitle();
+    if (full) {
+      $("work").scrollTop = 0;
+      if (!$("debugPane").contains(document.activeElement))
+        $("debugExpand").focus({ preventScroll: true });
+    } else {
+      editor.refresh();
+      revealInspector();
+    }
+  }
+  $("debugExpand").onclick = toggleDebugSize;
+  let restoreDebugConsole = false,
+    shortWorkspace = false,
+    restoreShortConsole = false;
+  function showDebugger(visible) {
+    if (
+      visible &&
+      $("debugPane").hidden &&
+      $("work").classList.contains("debugStacked") &&
+      $("work").clientHeight < 590 &&
+      !workspace.classList.contains("panelsHidden")
+    ) {
+      showPanels(false);
+      restoreDebugConsole = true;
+    } else if (!visible && restoreDebugConsole) showPanels(true);
+    if (!visible && $("work").classList.contains("debugFull"))
+      toggleDebugSize();
+    if (!visible && $("debugVariables").contains($("menu").anchor)) closeMenu();
+    const restoreFocus =
+      !visible && $("debugPane").contains(document.activeElement);
+    $("debugPane").hidden = !visible;
+    $("debugSplit").hidden = !visible;
+    $("work").classList.toggle("inspecting", visible);
+    $("debug").setAttribute("aria-pressed", String(visible));
+    if (visible && (!$("debugMap").hidden || !$("debugBytes").hidden))
+      revealInspector();
+    if (restoreFocus) $("debug").focus({ preventScroll: true });
+  }
+  new ResizeObserver(([entry]) => {
+    $("work").classList.toggle("debugStacked", entry.contentRect.width < 930);
+    // A very short editor can lose every line to the touch toolbar and
+    // console. Collapse on entry only, then respect the user's toggle.
+    const short =
+      entry.contentRect.height > 0 && entry.contentRect.height < 310;
+    if (short !== shortWorkspace) {
+      shortWorkspace = short;
+      if (short && !busy && !workspace.classList.contains("panelsHidden")) {
+        showPanels(false);
+        restoreShortConsole = true;
+      } else if (!short && restoreShortConsole) showPanels(true);
+    }
+  }).observe($("work"));
+  const inspectorResize = new ResizeObserver((entries) => {
+    // The editor's own resize observer scrolls the paused line into view.
+    // Changing views or restoring the split can resize only the editor.
+    if ($("work").classList.contains("debugStacked") && !$("debugPane").hidden)
+      requestAnimationFrame(() => {
+        // A source jump intentionally scrolls to the top after restoring
+        // the split. Don't pull the editor offscreen again on resize.
+        const work = $("work");
+        if (
+          (work.scrollTop || entries.some((e) => e.target === work)) &&
+          (!$("debugMap").hidden || !$("debugBytes").hidden)
+        )
+          revealInspector();
+      });
+  });
+  inspectorResize.observe($("work"));
+  inspectorResize.observe($("editor"));
+  function toggleDebug() {
+    if (language === "rs")
+      return notify("Debugging is available for C, C++ and Zig.");
+    if (debugging) showDebugger($("debugPane").hidden);
+    else if (!busy && interactive) run(true);
+  }
+  function debugView(id) {
+    const moving =
+      $("debugBody").contains(document.activeElement) &&
+      !document.activeElement.closest("#debugViewBar");
+    for (const tab of $("debugViewBar").querySelectorAll("[aria-controls]")) {
+      const panel = $(tab.getAttribute("aria-controls"));
+      panel.hidden = panel.id !== id;
+      tab.setAttribute("aria-pressed", String(!panel.hidden));
+    }
+    $("debugBody").scrollTop = 0;
+    if (moving)
+      $("debugViewBar")
+        .querySelector("[aria-pressed=true]")
+        .focus({ preventScroll: true });
+    if (id === "debugMap" || id === "debugBytes") revealInspector();
+  }
+  for (const tab of $("debugViewBar").querySelectorAll("[aria-controls]"))
+    tab.onclick = () => debugView(tab.getAttribute("aria-controls"));
+  function restartEditedSource() {
+    if (!debugging || !debugStale || restartEdited) return;
+    restartEdited = true;
+    $("restartEdited").disabled = true;
+    // Wait for this run's cleanup before compiling the new snapshot.
+    if (!playground.sendSignal("SIGKILL")) stopProgram();
+  }
+  function debugUnavailable(action) {
+    if (!debugging || !debugState) return "Start debugging first";
+    if (action === "continueAll")
+      return debugState.threads.some((t) => t.state === "paused")
+        ? ""
+        : "No paused threads";
+    const selected = debugState.threads.find(
+      (t) => t.id === debugState.selected,
+    );
+    if (action === "pause")
+      return selected?.state === "running" ? "" : "Select a running thread";
+    if (selected?.state !== "paused") return "Select a paused thread";
+    if (debugStale && (action.startsWith("step") || action === "runTo"))
+      return "Restart Debug after editing";
+    if (action === "stepIn" && !selected.canStepIn)
+      return "No call to step into here";
+    if (action === "stepOut" && !selected.canStepOut)
+      return "No caller to return to";
+    return "";
+  }
+  function debugAction(action, column) {
+    if (debugUnavailable(action)) return;
+    const options = { id: debugState.selected };
+    if (column != null)
+      Object.assign(options, { column, stopId: debugState.stopId });
+    playground.debugCommand(action, options);
+  }
+  function debugHex(value) {
+    return "0x" + value.toString(16);
+  }
+  // Resolve the actual DWARF field at an address. Padding belongs to the
+  // enclosing record. A union has overlapping alternatives, no known active arm.
+  function debugField(map, item, address) {
+    const types = map.types;
+    let bufferEnd;
+    let type = types[item.type],
+      start = item.address + (item.offset || 0),
+      name = item.name || "#" + item.id;
+    if (item.id && item.count > 1) name = name.replace(/\.(ptr|__data_)$/, "");
+    if (!type?.size || address < start) return;
+    if (item.id && item.count > 1) {
+      if (characterType(type)) bufferEnd = start + item.count;
+      const i = Math.floor((address - start) / type.size);
+      if (i >= item.count) return;
+      name += "[" + i + "]";
+      start += i * type.size;
+    }
+    for (
+      let depth = 0;
+      depth < 16 &&
+      type?.size &&
+      address >= start &&
+      address < start + type.size;
+      depth++
+    ) {
+      const { size, members, array } = type;
+      if (array) {
+        type = types[array.element];
+        if (!type?.size) return;
+        if (characterType(type)) bufferEnd = start + array.count;
+        const i = Math.floor((address - start) / type.size);
+        if (i >= array.count) return;
+        name += "[" + i + "]";
+        start += i * type.size;
+      } else if (members && !type.union) {
+        let lo = 0,
+          hi = size,
+          field;
+        for (const m of members) {
+          const n = types[m.type]?.size;
+          if (!n) continue;
+          if (start + m.offset > address) hi = Math.min(hi, m.offset);
+          else if (start + m.offset + n <= address)
+            lo = Math.max(lo, m.offset + n);
+          else {
+            field = m;
+            break;
+          }
+        }
+        if (!field) {
+          if (type.partial || members.some((m) => !types[m.type]?.size)) return;
+          return {
+            name: name + " · padding",
+            start: start + lo,
+            size: hi - lo,
+            padding: true,
+          };
+        }
+        start += field.offset;
+        name += "." + field.name;
+        type = types[field.type];
+      } else
+        return {
+          name,
+          type: type.name + (type.union ? " (union)" : ""),
+          start,
+          size,
+          bufferEnd,
+        };
+    }
+  }
+  function memoryFields(map, memory) {
+    const legend = $("memoryLayout");
+    legend.replaceChildren();
+    const preview = $("memoryText");
+    preview.hidden = !memory;
+    if (!memory) return () => {};
+    const items = map
+      ? [...map.heap, ...map.locals]
+          .filter(
+            (item) =>
+              item.address < memory.start + memory.bytes.length &&
+              item.address + item.size > memory.start,
+          )
+          .sort((a, b) => a.size - b.size)
+      : [];
+    const object = items.find((item) => item.address <= memory.start);
+    const end =
+      object &&
+      (debugField(map, object, memory.start)?.bufferEnd ??
+        object.address + object.size);
+    preview.querySelector("code").textContent = bufferText(
+      memory.bytes,
+      (end ?? memory.size) - memory.start,
+    );
+    const fields = new Map(),
+      colors = ["map-blue", "eof", "gold", "green"];
+    const header = el("strong"),
+      labels = el("div");
+    let active;
+    function show(field, reveal = false) {
+      if (active !== field) {
+        for (const node of active?.nodes || []) node.classList.remove("lit");
+        for (const node of field.nodes) node.classList.add("lit");
+        active = field;
+        header.textContent = field.text;
+      }
+      if (reveal) {
+        const dump = $("debugMemory"),
+          cell = field.nodes[1];
+        if (cell) {
+          const row = cell.getBoundingClientRect(),
+            box = dump.getBoundingClientRect();
+          if (row.top < box.top || row.bottom > box.bottom)
+            dump.scrollTop += row.top - box.top - (box.height - row.height) / 2;
+        }
+      }
+    }
+    return (node, address) => {
+      let range, item;
+      for (const candidate of items) {
+        if (
+          address < candidate.address ||
+          address >= candidate.address + candidate.size
+        )
+          continue;
+        range = debugField(map, candidate, address);
+        if (range) {
+          item = candidate;
+          break;
+        }
+      }
+      if (!range) return;
+      let field = fields.get(range.start);
+      if (!field) {
+        const offset = range.start - item.address;
+        const label = range.name + (range.type ? " · " + range.type : "");
+        const text =
+          label + "  ·  " + debugHex(range.start) + "  ·  " + range.size + " B";
+        const tone =
+          "var(--" +
+          (range.padding ? "muted" : colors[fields.size % colors.length]) +
+          ")";
+        const chip = button(text, () => show(field, true));
+        chip.textContent =
+          "+" +
+          offset +
+          (range.size > 1 ? "…" + (offset + range.size - 1) : "") +
+          " " +
+          label;
+        chip.style.setProperty("--tone", tone);
+        chip.onfocus = chip.onpointerenter = () => show(field, true);
+        field = { text, tone, nodes: [chip] };
+        if (!fields.size) {
+          legend.append(header, labels);
+          show(field);
+        }
+        fields.set(range.start, field);
+        labels.append(chip);
+      }
+      node.dataset.field = range.name;
+      node.title = field.text;
+      node.style.setProperty("--tone", field.tone);
+      node.onpointerenter = node.onclick = () => show(field);
+      field.nodes.push(node);
+      if (field === active) node.classList.add("lit");
+    };
+  }
+
+  const allocationMap = (() => {
+    const canvas = $("mapCanvas"),
+      ctx = canvas.getContext("2d"),
+      picker = $("mapPick");
+    const rect = (x, y, w, h) => ({ x, y, w, h });
+    const contains = (b, x, y) =>
+      x >= b.x && x < b.x + b.w && y >= b.y && y < b.y + b.h;
+    const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
+    const sizeOf = (n) =>
+      n >= 1048576 && !(n % 1048576)
+        ? n / 1048576 + " MiB"
+        : n >= 1024 && !(n % 1024)
+          ? n / 1024 + " KiB"
+          : n.toLocaleString() + " B";
+    const label = (item) =>
+      item.id
+        ? "#" + item.id + (item.name ? " · " + item.name : "")
+        : item.name;
+    const colors = ["map-blue", "eof", "green", "gold"];
+    let map,
+      context,
+      items = [],
+      nodes = new Map(),
+      groups = [],
+      arrows = [],
+      changed = [],
+      slots = new Map();
+    let W = 0,
+      H = 0,
+      world,
+      cam,
+      selected,
+      offset = 0,
+      history = [],
+      hits = [],
+      mini,
+      hover,
+      frame,
+      timer,
+      request,
+      requested;
+    const touches = new Map();
+    let gesture,
+      lastWheel = 0,
+      lastArrow = 0;
+    const screen = (b) =>
+      rect(
+        W / 2 + (b.x - cam.x) * cam.z,
+        H / 2 + (b.y - cam.y) * cam.z,
+        b.w * cam.z,
+        b.h * cam.z,
+      );
+    const seen = (b) => b.x + b.w > 0 && b.y + b.h > 0 && b.x < W && b.y < H;
+    const typeName = (item) =>
+      map.types[item.type]?.name || item.label || "bytes";
+    const outgoing = (item) =>
+      item &&
+      (arrows.find((a) => a.from === item.key && a.offset === offset && a.to) ||
+        arrows.find((a) => a.from === item.key && a.to) ||
+        arrows.find((a) => a.from === item.key));
+    const fitScale = () =>
+      Math.min((W - 24) / world.w, (H - 24) / world.h, 1.45);
+
+    function layout() {
+      nodes = new Map();
+      groups = [];
+      arrows = map.edges;
+      items = [...map.locals, ...map.heap];
+      changed = items.filter((o) => o.changed);
+      let width = 0,
+        height = 0;
+      function put(item, b, tone) {
+        const node = { ...item, ...b, tone };
+        if (node.id && node.name)
+          node.name = node.name.replace(/\.(ptr|__data_)$/, "");
+        nodes.set(item.key, node);
+        width = Math.max(width, b.x + b.w);
+        height = Math.max(height, b.y + b.h);
+        return node;
+      }
+      // Preserve positions while stepping, and recycle holes as objects die.
+      const live = new Set(items.map((item) => item.key));
+      for (const key of slots.keys()) if (!live.has(key)) slots.delete(key);
+      function grid(list, x, y, w, h, cols, tone, category) {
+        const used = new Set(list.map((item) => slots.get(item.key)?.slot));
+        let next = 0,
+          end = y;
+        for (const item of list) {
+          let place = slots.get(item.key);
+          if (place?.category !== category) {
+            while (used.has(next)) next++;
+            slots.set(item.key, (place = { slot: next++, category }));
+          }
+          const { slot } = place;
+          const b = rect(
+            x + (slot % cols) * (w + 9),
+            y + Math.floor(slot / cols) * (h + 9),
+            w,
+            h,
+          );
+          put(item, b, tone);
+          end = Math.max(end, b.y + h);
+        }
+        return end;
+      }
+      grid(
+        map.locals,
+        0,
+        24,
+        170,
+        86,
+        Math.max(1, Math.ceil(Math.sqrt(map.locals.length / 12))),
+        "map-blue",
+        "locals",
+      );
+      const x = width ? width + 58 : 0;
+      const direct = map.heap.filter((o) => !o.owner);
+      const cols = Math.max(
+        2,
+        Math.min(10, Math.ceil(Math.sqrt(direct.length * 0.75))),
+      );
+      let y = grid(direct, x, 24, 166, 86, cols, "map-blue", "heap");
+      for (const [index, arena] of map.arenas.entries()) {
+        const tone = colors[1 + (index % 3)],
+          owner = map.locals.find((o) => o.address === arena.owner);
+        const children = map.heap.filter((o) => o.owner === arena.owner);
+        const name =
+          arena.name || owner?.name || "Arena " + debugHex(arena.owner);
+        const key = "arena." + arena.owner;
+        const blocks = arena.blocks.map((block, i) => ({
+          ...block,
+          i,
+          items: [],
+        }));
+        const rest = { items: [] };
+        for (const item of children) {
+          const block = blocks.find(
+            (b) =>
+              item.address >= b.address &&
+              item.address + item.size <= b.address + b.size,
+          );
+          (block || rest).items.push(item);
+        }
+        if (rest.items.length) blocks.push(rest);
+        if (y > 24) y += 14;
+        const top = y;
+        y += 28;
+        const bw = Math.max(
+          332,
+          Math.min(8, Math.ceil(Math.sqrt(children.length))) * 81 + 12,
+        );
+        const rows = [];
+        for (const b of blocks) {
+          const cols = Math.max(1, Math.floor((bw - 10) / 81));
+          const bottom = grid(
+            b.items,
+            x + 16,
+            y + 30,
+            72,
+            41,
+            cols,
+            tone,
+            key + "." + b.address,
+          );
+          const box = rect(x + 8, y, bw, Math.max(45, bottom - y + 8));
+          rows.push({ ...box, block: b });
+          y += box.h + 7;
+        }
+        groups.push(
+          put(
+            {
+              key,
+              name,
+              address: arena.owner,
+              size: arena.blocks.reduce((n, b) => n + b.size, 0),
+              group: true,
+              rows,
+              count: children.length,
+            },
+            rect(x, top, bw + 16, y - top + 1),
+            tone,
+          ),
+        );
+        if (owner) nodes.get(owner.key).tone = tone;
+      }
+      for (const edge of arrows) {
+        const dest = nodes.get(edge.to),
+          src = nodes.get(edge.from);
+        if (dest && src && !src.id) src.tone = dest.tone;
+      }
+      world = { w: Math.max(1, width), h: Math.max(1, height), heapX: x };
+    }
+    function remember() {
+      if (!cam) return;
+      lastWheel = lastArrow = 0;
+      history.push({ cam: { ...cam }, selected, offset });
+      if (history.length > 48) history.shift();
+    }
+    function fit() {
+      cam = { x: world.w / 2, y: world.h / 2, z: fitScale(), fit: true };
+      drawSoon();
+    }
+    function centered(item) {
+      const z = Math.min(
+        (W - 28) / item.w,
+        (H - 32) / item.h,
+        item.group ? 2.5 : 9,
+      );
+      return {
+        x: item.x + item.w / 2,
+        y: item.y + item.h / 2,
+        z,
+        focused: item.key,
+      };
+    }
+    function focus(key, at = 0, save = true) {
+      const item = nodes.get(key);
+      if (!item) return;
+      if (save) remember();
+      selected = key;
+      offset = at;
+      cam = centered(item);
+      drawSoon();
+    }
+    function back() {
+      lastWheel = lastArrow = 0;
+      const prev = history.pop();
+      if (!prev) return;
+      ({ cam, selected, offset } = prev);
+      if (selected && !nodes.has(selected)) {
+        selected = undefined;
+        offset = 0;
+      }
+      if (cam.fit) fit();
+      drawSoon();
+    }
+    function zoom(x, y, ratio) {
+      const z = clamp(cam.z * ratio, fitScale() * 0.55, 1e7);
+      cam = {
+        x: cam.x + (x - W / 2) * (1 / cam.z - 1 / z),
+        y: cam.y + (y - H / 2) * (1 / cam.z - 1 / z),
+        z,
+      };
+      drawSoon();
+    }
+    function read(o, index, off) {
+      const t = map.types[index];
+      if (o.uninitialized) return "uninitialized";
+      if (!t?.size || off < 0 || off + t.size > o.size || t.members || t.array)
+        return "";
+      let bytes = o.bytes,
+        at = off;
+      if (!bytes || at + t.size > bytes.length) {
+        bytes = map.detail?.bytes;
+        at = o.address + off - map.detail?.start;
+        if (!bytes || at < 0 || at + t.size > bytes.length) return "…";
+      }
+      const d = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+      const value = readScalar(d, at, t);
+      if (t.pointer) return value ? debugHex(value) : "null";
+      if (t.name === "char" && t.size === 1 && value >= 32 && value < 127)
+        return "'" + String.fromCharCode(value) + "' (" + value + ")";
+      return value === undefined ? "" : String(value);
+    }
+
+    // The byte count of a malloc block is reliable even when no pointer
+    // carries an element count. Keep the known prefix typed and tile the rest.
+    function collection(o, t) {
+      if (t?.array)
+        return {
+          index: t.array.element,
+          count: t.array.count,
+          base: o.offset || 0,
+        };
+      if (o.count > 1)
+        return { index: o.type, count: o.count, base: o.offset || 0 };
+      if (o.id && (!t || (o.size > t.size && !t.members)))
+        return { count: o.size, base: 0 };
+    }
+    let palette, mono;
+    function box(b, fill, edge, r = 5, stroke = 1) {
+      if (b.w < 1 || b.h < 1 || !seen(b)) return;
+      ctx.beginPath();
+      ctx.roundRect(b.x, b.y, b.w, b.h, Math.min(r, b.w / 2, b.h / 2));
+      if (fill) {
+        ctx.fillStyle = fill;
+        ctx.fill();
+      }
+      if (edge) {
+        ctx.strokeStyle = edge;
+        ctx.lineWidth = stroke;
+        ctx.stroke();
+      }
+    }
+    function text(
+      value,
+      x,
+      y,
+      color,
+      max,
+      size = 12,
+      bold = 400,
+      align = "left",
+    ) {
+      if (y < -14 || y > H + 14 || max < 9) return;
+      const label = String(value);
+      ctx.font = bold + " " + size + "px " + mono;
+      const count = Math.floor(max / ctx.measureText("0").width);
+      if (count < 1) return;
+      ctx.fillStyle = color;
+      ctx.textAlign = align;
+      ctx.textBaseline = "middle";
+      ctx.fillText(
+        label.length > count ? label.slice(0, count - 1) + "…" : label,
+        Math.round(x),
+        Math.round(y),
+      );
+    }
+    function relation(a) {
+      if (!a) return "";
+      if (a.state === "null") return "∅ null";
+      const target = nodes.get(a.to);
+      return (
+        (a.length != null ? a.kind + " [" + a.length + "]" : a.kind) +
+        " → " +
+        (target
+          ? (target.id ? "#" + target.id : target.name) +
+            (a.delta ? " +" + a.delta : "")
+          : a.state)
+      );
+    }
+    function fieldRow(o, t, off, b, name) {
+      if (!seen(b) || b.h < 12 || !t) return;
+      const y = (Math.max(0, b.y) + Math.min(H, b.y + b.h)) / 2,
+        left = Math.max(0, b.x) + 8,
+        right = Math.min(W, b.x + b.w) - 8;
+      const w = right - left;
+      if (w < 30) return;
+      const line = arrows.find((a) => a.from === o.key && a.offset === off);
+      const value =
+        t.pointer && line ? relation(line) : read(o, map.types.indexOf(t), off);
+      if (value === "…" && contains(b, W / 2, H / 2)) request = o.address + off;
+      const active =
+        o.key === selected && offset >= off && offset < off + t.size;
+      box(b, active ? palette.gold + "16" : palette.base, palette.line, 2);
+      hits.push({
+        ...b,
+        key: o.key,
+        offset: off,
+        tip: name + " · " + t.name + "  +" + off + "  " + value,
+      });
+      const pad = w >= 250 ? 42 : 0;
+      if (pad) text("+" + off, left, y, palette.muted, pad, 11);
+      text(name, left + pad, y, palette.text, (w - pad) * 0.36, 12, 600);
+      text(
+        t.name,
+        left + pad + (w - pad) * 0.37,
+        y,
+        palette.gold,
+        (w - pad) * 0.3,
+        11,
+      );
+      text(
+        value,
+        right,
+        y,
+        palette[o.tone],
+        (w - pad) * 0.32,
+        12,
+        600,
+        "right",
+      );
+    }
+    function structure(o, t, at, b, depth = 0) {
+      const rowHeight = b.h / t.members.length;
+      if (rowHeight < 15) {
+        text(
+          t.members.length + " fields · zoom for values",
+          b.x + 8,
+          b.y + 12,
+          palette.muted,
+          b.w - 16,
+        );
+        return;
+      }
+      const first = Math.max(0, Math.floor(-b.y / rowHeight));
+      for (
+        let i = first;
+        i < t.members.length && b.y + rowHeight * i < H;
+        i++
+      ) {
+        const m = t.members[i],
+          child = map.types[m.type],
+          off = at + m.offset;
+        const row = rect(b.x, b.y + i * rowHeight, b.w, rowHeight);
+        if (
+          depth < 6 &&
+          child?.members?.length &&
+          !child.union &&
+          row.h >= child.members.length * 23 + 26
+        ) {
+          fieldRow(o, child, off, rect(row.x, row.y, row.w, 24), m.name);
+          structure(
+            o,
+            child,
+            off,
+            rect(row.x + 10, row.y + 24, row.w - 10, row.h - 24),
+            depth + 1,
+          );
+        } else if (child?.array && row.h > 110) {
+          fieldRow(o, child, off, rect(row.x, row.y, row.w, 24), m.name);
+          tiles(
+            o,
+            child.array.element,
+            off,
+            0,
+            child.array.count,
+            rect(row.x + 8, row.y + 24, row.w - 8, row.h - 24),
+          );
+        } else fieldRow(o, child, off, row, m.name);
+      }
+    }
+    // Divide by index, so a huge buffer costs only the visible tile visits.
+    // Stop at a typed element or field table. Raw bytes have their own tab.
+    function tileGrid(count) {
+      const cols = Math.min(4, Math.ceil(Math.sqrt(count)));
+      const n = Math.ceil(count / (cols * cols));
+      return { cols, n, rows: Math.ceil(count / (cols * n)) };
+    }
+    function tiles(o, index, base, start, count, b) {
+      if (!seen(b) || count <= 0) return;
+      const t = map.types[index],
+        step = t?.size || 1;
+      if (count > 1 && b.w >= 210 && b.h >= 98) {
+        const { cols, n, rows } = tileGrid(count);
+        const w = b.w / cols,
+          h = b.h / rows;
+        for (let y = 0; y < rows; y++)
+          for (let x = 0; x < cols; x++) {
+            const delta = (y * cols + x) * n;
+            if (delta < count)
+              tiles(
+                o,
+                index,
+                base,
+                start + delta,
+                Math.min(count - delta, n),
+                rect(b.x + x * w, b.y + y * h, w, h),
+              );
+          }
+        return;
+      }
+      const off = base + start * step,
+        address = o.address + off;
+      const chosen =
+        o.key === selected && offset >= off && offset < off + count * step;
+      const area = rect(b.x + 1, b.y + 1, b.w - 2, b.h - 2);
+      box(
+        area,
+        chosen ? palette.warm : palette.base,
+        chosen ? palette.gold : palette.border,
+        3,
+      );
+      const title =
+        "[" + start + (count > 1 ? "…" + (start + count - 1) : "") + "]";
+      hits.push({
+        ...area,
+        key: o.key,
+        offset: off,
+        count,
+        tip: title + " · " + (t?.name || "byte") + " · " + debugHex(address),
+      });
+      if (
+        count === 1 &&
+        t?.members?.length &&
+        b.w > 185 &&
+        b.h >= t.members.length * 21 + 28
+      ) {
+        text(
+          title + " " + t.name,
+          b.x + 7,
+          b.y + 13,
+          palette[o.tone],
+          b.w - 14,
+        );
+        structure(o, t, off, rect(b.x + 4, b.y + 25, b.w - 8, b.h - 28));
+        return;
+      }
+      const x = (Math.max(b.x, 0) + Math.min(b.x + b.w, W)) / 2,
+        y = (Math.max(b.y, 0) + Math.min(b.y + b.h, H)) / 2;
+      if (count === 1) {
+        let value = t ? read(o, index, off) : "";
+        if (!t) {
+          const byte =
+            o.bytes?.[off] ?? map.detail?.bytes[address - map.detail.start];
+          value = byte == null ? "…" : byte.toString(16).padStart(2, "0");
+        }
+        if (
+          value === "…" &&
+          (contains(b, W / 2, H / 2) || (request == null && !map.detail))
+        )
+          request = address;
+        if (b.h > 37)
+          text(title, x, y - 11, palette.muted, b.w - 5, 10, 400, "center");
+        text(
+          value || t?.name,
+          x,
+          y + (b.h > 37 ? 7 : 0),
+          palette.text,
+          b.w - 4,
+          12,
+          600,
+          "center",
+        );
+      } else {
+        text(title, x, y, palette[o.tone], b.w - 6, 11, 500, "center");
+      }
+    }
+
+    function card(o, b) {
+      const t = map.types[o.type],
+        a = outgoing(o);
+      const tone = palette[o.tone],
+        active = o.key === selected || hover === o.key;
+      const linked = arrows.some(
+        (a) =>
+          a.to === o.key &&
+          (a.from === hover || (a.from === selected && offset === a.offset)),
+      );
+      box(
+        b,
+        palette.panel,
+        active ? palette.gold : tone,
+        6,
+        active || linked ? 2 : 1,
+      );
+      ctx.globalAlpha = active || linked ? 0.16 : 0.055;
+      box(b, tone);
+      ctx.globalAlpha = 1;
+      hits.push({
+        ...b,
+        key: o.key,
+        offset: 0,
+        tip: label(o) + " · " + typeName(o) + " · " + debugHex(o.address),
+      });
+      if (b.w < 27 || b.h < 14) return;
+      const left = b.x + 9,
+        w = b.w - 18;
+      if (b.h < 36 || b.w < 100) {
+        text(
+          o.id ? "#" + o.id : o.name,
+          b.x + b.w / 2,
+          b.y + b.h / 2,
+          tone,
+          b.w - 6,
+          11,
+          600,
+          "center",
+        );
+        return;
+      }
+      const showSize = b.w > 142,
+        header = o.id && o.name && b.w < 238 ? o.name : label(o);
+      const name = typeName(o),
+        short = name.replace(/^std::span<(.+), .+>$/, "span<$1>");
+      const inner = rect(left, b.y + 49, w, b.h - 57);
+      const cells = collection(o, t);
+      const tiled = cells && inner.w > 175 && inner.h >= 65;
+      const structured =
+        t?.members?.length &&
+        b.w > 190 &&
+        inner.h >= Math.min(t.members.length, 6) * 20;
+      const pinned = !tiled && !structured && (b.h > H || b.w > W) && b.h >= 64;
+      if (!pinned) {
+        text(header, left, b.y + 15, tone, w - (showSize ? 65 : 0), 12, 700);
+        if (showSize)
+          text(
+            sizeOf(o.size),
+            left + w,
+            b.y + 15,
+            palette.subtle,
+            65,
+            11,
+            500,
+            "right",
+          );
+      }
+      if (b.h < 50) return;
+      const caption =
+        (o.id && b.w < 238 ? "#" + o.id + " · " : "") +
+        short +
+        (o.text ? " · " + o.text : "");
+      if (!pinned) text(caption, left, b.y + 34, palette.text, w, 12);
+      if (b.h < 64) {
+        if (b.h >= 55) {
+          const note = o.id
+            ? sizeOf(o.size)
+            : a?.length != null
+              ? a.kind + " · " + a.length
+              : a?.state === "null"
+                ? "∅ null"
+                : a
+                  ? relation(a)
+                  : o.uninitialized
+                    ? "uninitialized"
+                    : o.value;
+          text(note || "", left, b.y + 48, palette.muted, w, 10);
+        }
+        return;
+      }
+      const value = o.uninitialized
+        ? "uninitialized"
+        : a
+          ? relation(a)
+          : read(o, o.type, o.offset || 0) ||
+            (o.value?.startsWith("@") ? "" : o.value) ||
+            debugHex(o.address);
+      if (tiled) {
+        tiles(o, cells.index, cells.base, 0, cells.count, inner);
+      } else if (structured) {
+        structure(o, t, o.offset || 0, inner);
+      } else {
+        const color = o.uninitialized
+          ? palette.gold
+          : a?.state === "released"
+            ? palette.danger
+            : o.changed
+              ? palette.green
+              : palette.subtle;
+        if (pinned) {
+          const x = Math.max(0, b.x) + 10,
+            y = (Math.max(0, b.y) + Math.min(H, b.y + b.h)) / 2;
+          const max = Math.min(W, b.x + b.w) - x - 10;
+          text(header + " · " + name, x, y - 14, tone, max, 13, 600);
+          text(value, x, y + 12, color, max, 16, 600);
+          return;
+        }
+        text(value, left, b.y + 53, color, w, 12);
+        if (b.h > 82 && value !== debugHex(o.address))
+          text(debugHex(o.address), left, b.y + 72, palette.muted, w, 11);
+        if (b.h > 115 && a)
+          text(a.path + " → " + debugHex(a.ptr), left, b.y + 96, tone, w, 12);
+      }
+    }
+    function drawGroup(o, b) {
+      const tone = palette[o.tone];
+      box(b, palette.panel, selected === o.key ? palette.gold : tone, 8);
+      hits.push({
+        ...b,
+        key: o.key,
+        offset: 0,
+        tip: o.name + " · arena · " + o.count + " live",
+      });
+      const summary =
+        o.count +
+        " live" +
+        (o.size && b.w >= 230 ? " · " + sizeOf(o.size) : "");
+      const space = b.w >= 230 ? b.w * 0.48 : Math.min(54, b.w * 0.4);
+      if (cam.z >= 0.4) {
+        text(
+          o.name + (b.w >= 230 ? "  ·  Arena" : ""),
+          b.x + 8,
+          b.y + 13 * cam.z,
+          tone,
+          b.w - space - 18,
+          12,
+          600,
+        );
+        text(
+          summary,
+          b.x + b.w - 8,
+          b.y + 13 * cam.z,
+          palette.muted,
+          space,
+          11,
+          500,
+          "right",
+        );
+      }
+      for (const row of o.rows) {
+        const r = screen(row);
+        if (!seen(r)) continue;
+        box(r, palette.base, palette.border, 4);
+        if (r.h > 28 && cam.z > 0.56) {
+          const { i, size, address } = row.block;
+          const name =
+            i == null
+              ? "Objects"
+              : "Block " +
+                (i + 1) +
+                "  ·  " +
+                sizeOf(size) +
+                (r.w > 290 ? "  ·  " + debugHex(address) : "");
+          text(name, r.x + 6, r.y + 11 * cam.z, palette.muted, r.w - 12, 11);
+        }
+      }
+    }
+    function drawArrow(a) {
+      const start = nodes.get(a.from),
+        end = nodes.get(a.to);
+      if (!start || !end) return;
+      const s = screen(start),
+        d = screen(end);
+      if (!seen(s) && !seen(d)) return;
+      const active =
+        a.to === selected ||
+        a.to === hover ||
+        (a.from === selected && offset === a.offset) ||
+        (a.from === hover && arrows.length <= 14);
+      if (!active && arrows.length > 14) return;
+      const reverse = d.x < s.x,
+        stacked = d.x === s.x;
+      const x = reverse ? s.x : s.x + s.w,
+        y = s.y + s.h * 0.5;
+      // Enter interior columns through the gutter above their row so
+      // arrows don't cross the names or values of intervening objects.
+      const inset = !reverse && !stacked && d.x - x > 90 * cam.z;
+      const tx = inset ? d.x + d.w * 0.5 : reverse || stacked ? d.x + d.w : d.x,
+        ty = inset ? d.y : d.y + d.h * 0.5;
+      const bend = Math.max(15, Math.abs(tx - x) * 0.48) * (reverse ? -1 : 1);
+      const tone = palette[end.tone];
+      ctx.save();
+      ctx.globalAlpha = active ? 1 : selected ? 0.23 : 0.72;
+      ctx.strokeStyle = ctx.fillStyle = tone;
+      ctx.lineWidth = active ? 2 : 1.4;
+      if (a.kind === "raw") ctx.setLineDash([5, 4]);
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      if (inset) {
+        const lane = x + Math.min(16, cam.z * 22),
+          top = ty - Math.max(4, cam.z * 4);
+        ctx.lineTo(lane, y);
+        ctx.lineTo(lane, top);
+        ctx.lineTo(tx, top);
+        ctx.lineTo(tx, ty);
+      } else
+        ctx.bezierCurveTo(
+          x + bend,
+          y,
+          stacked ? tx + 28 : tx - bend,
+          ty,
+          tx,
+          ty,
+        );
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(x, y, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      const dir = reverse || stacked ? 1 : -1;
+      ctx.beginPath();
+      ctx.moveTo(tx, ty);
+      if (inset) {
+        ctx.lineTo(tx - 4, ty - 5);
+        ctx.lineTo(tx + 4, ty - 5);
+      } else {
+        ctx.lineTo(tx + dir * 6, ty - 4);
+        ctx.lineTo(tx + dir * 6, ty + 4);
+      }
+      ctx.fill();
+      if (a.extent) {
+        ctx.setLineDash([]);
+        ctx.beginPath();
+        ctx.moveTo(tx - (inset ? 8 : 0), ty - (inset ? 0 : 8));
+        ctx.lineTo(tx + (inset ? 8 : 0), ty + (inset ? 0 : 8));
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+    function overview() {
+      if (cam.z < fitScale() * 1.45 || W < 265 || H < 195) return;
+      const z = Math.min(92 / world.w, 60 / world.h);
+      const w = world.w * z,
+        h = world.h * z;
+      // Keep the overview out of the selected object's contents and hit area.
+      const item = nodes.get(selected),
+        b = item && screen(item);
+      for (const y of [H - h - 16, 16])
+        for (const x of [W - w - 16, 16]) {
+          if (
+            !mini &&
+            (!b ||
+              x + w + 6 <= b.x ||
+              b.x + b.w <= x - 6 ||
+              y + h + 6 <= b.y ||
+              b.y + b.h <= y - 6)
+          )
+            mini = { x, y, w, h, z };
+        }
+      if (!mini) return;
+      ctx.save();
+      box(
+        rect(mini.x - 5, mini.y - 5, w + 10, h + 10),
+        palette.base,
+        palette.border,
+        4,
+      );
+      ctx.beginPath();
+      ctx.rect(mini.x, mini.y, w, h);
+      ctx.clip();
+      for (const o of nodes.values()) {
+        if (o.group) continue;
+        ctx.fillStyle = palette[o.tone];
+        ctx.globalAlpha = 0.6;
+        ctx.fillRect(
+          mini.x + o.x * z,
+          mini.y + o.y * z,
+          Math.max(1, o.w * z - 1),
+          Math.max(1, o.h * z - 1),
+        );
+      }
+      ctx.globalAlpha = 1;
+      const vw = Math.max(4, (W * z) / cam.z),
+        vh = Math.max(4, (H * z) / cam.z);
+      ctx.strokeStyle = palette.gold;
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(
+        mini.x + cam.x * z - vw / 2,
+        mini.y + cam.y * z - vh / 2,
+        vw,
+        vh,
+      );
+      ctx.restore();
+    }
+    $("mapGo").onsubmit = (e) => {
+      e.preventDefault();
+      const item = nodes.get(selected);
+      if (!item || !map) return;
+      const cells = collection(item, map.types[item.type]);
+      if (!cells) return;
+      const i = $("mapIndex").valueAsNumber,
+        step = map.types[cells.index]?.size || 1;
+      if (!Number.isSafeInteger(i) || i < 0 || i >= cells.count) return;
+      remember();
+      offset = cells.base + i * step;
+      // Use the same recursive subdivision as drawing, including a partial
+      // last row. The header and gutter stay in screen pixels at any scale.
+      let x = 0,
+        y = 0,
+        w = 1,
+        h = 1,
+        k = i,
+        count = cells.count;
+      while (count > 1) {
+        const { cols, n, rows } = tileGrid(count);
+        const tile = Math.floor(k / n);
+        w /= cols;
+        h /= rows;
+        x += (tile % cols) * w;
+        y += Math.floor(tile / cols) * h;
+        count = Math.min(n, count - tile * n);
+        k -= tile * n;
+      }
+      const z = Math.min(
+        1e7,
+        Math.max((98 / w + 18) / item.w, (60 / h + 57) / item.h),
+      );
+      cam = {
+        x: item.x + (9 + (x + w / 2) * (item.w * z - 18)) / z,
+        y: item.y + (49 + (y + h / 2) * (item.h * z - 57)) / z,
+        z,
+      };
+      fetchDetail(item.address + offset);
+      drawSoon();
+    };
+    function controls() {
+      const item = nodes.get(selected);
+      const edge =
+        item &&
+        (arrows.find((a) => a.from === selected && a.offset === offset) ||
+          (!offset && outgoing(item)));
+      const cap =
+        map.omitted || map.total > map.heap.length ? " (limited)" : "";
+      const summary =
+        map.total.toLocaleString() +
+        " live" +
+        cap +
+        " · " +
+        groups.length +
+        (groups.length === 1 ? " arena" : " arenas");
+      const path = $("mapPath"),
+        info = $("mapInfo");
+      path.textContent = item
+        ? (item.owner ? nodes.get("arena." + item.owner)?.name + " › " : "") +
+          label(item)
+        : summary;
+      path.title = path.textContent + " · " + summary;
+      const zoom = cam.z / fitScale();
+      $("mapZoom").textContent =
+        (zoom >= 1000
+          ? Number((zoom / 1000).toPrecision(2)) + "k"
+          : Number(zoom.toPrecision(2))) + "×";
+      $("mapBack").disabled = !history.length;
+      $("mapMemory").disabled = !item;
+      $("mapFocus").disabled = !item;
+      $("mapFollow").hidden = !edge?.to;
+      $("mapChanged").hidden = !changed.length;
+      $("mapChanged").textContent = changed.length + " changed ↗";
+      picker.value = selected ?? "";
+      const cells =
+        item && !item.group && collection(item, map.types[item.type]);
+      $("mapGo").hidden = !cells?.count;
+      if (cells?.count) {
+        const input = $("mapIndex"),
+          step = map.types[cells.index]?.size || 1;
+        input.max = cells.count - 1;
+        if (document.activeElement !== input)
+          input.value = clamp(
+            Math.floor((offset - cells.base) / step),
+            0,
+            cells.count - 1,
+          );
+        $("mapRange").textContent =
+          "of " +
+          cells.count.toLocaleString() +
+          " " +
+          (map.types[cells.index]?.name || "bytes");
+      }
+      const address = item && item.address + offset;
+      let field = item && !item.group && debugField(map, item, address);
+      if (cells && cells.index == null) {
+        const byte =
+          item.bytes?.[offset] ?? map.detail?.bytes[address - map.detail.start];
+        field = {
+          name: (item.name || "#" + item.id) + "[" + offset + "]",
+          size: 1,
+          type:
+            "byte" +
+            (byte == null ? "" : " · 0x" + byte.toString(16).padStart(2, "0")),
+        };
+      }
+      let preview = item?.text;
+      if (!preview && (field?.bufferEnd || (cells && cells.index == null))) {
+        const bytes =
+          item.bytes && offset < item.bytes.length
+            ? item.bytes.subarray(offset)
+            : map.detail &&
+              address >= map.detail.start &&
+              map.detail.bytes.subarray(address - map.detail.start);
+        if (bytes?.length)
+          preview = bufferText(
+            bytes,
+            (field?.bufferEnd ?? item.address + item.size) - address,
+          );
+      }
+      const title = item
+        ? (field
+            ? field.name + (field.type ? " · " + field.type : "")
+            : label(item) + " · " + (item.group ? "Arena" : typeName(item))) +
+          (preview ? " · " + preview : "")
+        : nodes.size
+          ? summary
+          : "No objects in this frame";
+      const sub = item
+        ? (edge ? relation(edge) + "  ·  " : "") +
+          debugHex(address) +
+          "  ·  " +
+          sizeOf(field?.size ?? item.size)
+        : "Drag to pan · Wheel or pinch to zoom · Click to focus";
+      if (info.title !== title + "\n" + sub) {
+        info.title = title + "\n" + sub;
+        info.replaceChildren(title, el("small", sub));
+      }
+    }
+    function paint() {
+      frame = 0;
+      W = canvas.clientWidth;
+      H = canvas.clientHeight;
+      if (!W || !H) return;
+      const scale = devicePixelRatio;
+      if (
+        canvas.width !== Math.round(W * scale) ||
+        canvas.height !== Math.round(H * scale)
+      ) {
+        canvas.width = Math.round(W * scale);
+        canvas.height = Math.round(H * scale);
+      }
+      ctx.setTransform(scale, 0, 0, scale, 0, 0);
+      const style = getComputedStyle(canvas),
+        color = (name) => style.getPropertyValue("--" + name).trim();
+      mono = color("mono");
+      palette = Object.fromEntries(
+        [
+          ...colors,
+          "base",
+          "border",
+          "panel",
+          "line",
+          "muted",
+          "text",
+          "warm",
+          "subtle",
+          "danger",
+        ].map((k) => [k, color(k)]),
+      );
+      ctx.clearRect(0, 0, W, H);
+      hits = [];
+      mini = null;
+      request = undefined;
+      if (!map) {
+        text(
+          "Pause a thread to inspect memory.",
+          W / 2,
+          H / 2,
+          palette.muted,
+          W - 20,
+          12,
+          400,
+          "center",
+        );
+        return;
+      }
+      if (!cam || cam.fit)
+        cam = { x: world.w / 2, y: world.h / 2, z: fitScale(), fit: true };
+      else if (cam.focused && nodes.has(cam.focused))
+        cam = centered(nodes.get(cam.focused));
+      ctx.fillStyle = palette.line;
+      for (let i = (W / 2 - cam.x * cam.z) % 18; i < W; i += 18)
+        for (let j = (H / 2 - cam.y * cam.z) % 18; j < H; j += 18)
+          ctx.fillRect(Math.floor(i), Math.floor(j), 1, 1);
+      const origin = screen(rect(0, 0, 0, 0));
+      if (map.locals.length)
+        text(
+          "VARIABLES",
+          origin.x,
+          origin.y + 10 * cam.z,
+          palette.muted,
+          world.heapX * cam.z - 10,
+          11,
+          600,
+        );
+      if (map.heap.length || groups.length)
+        text(
+          "HEAP",
+          origin.x + world.heapX * cam.z,
+          origin.y + 10 * cam.z,
+          palette.muted,
+          90,
+          11,
+          600,
+        );
+      for (const group of groups) {
+        const b = screen(group);
+        if (seen(b)) drawGroup(group, b);
+      }
+      for (const o of nodes.values()) {
+        if (o.group) continue;
+        const b = screen(o);
+        if (seen(b)) card(o, b);
+      }
+      for (const a of arrows) drawArrow(a);
+      overview();
+      controls();
+      if (request != null) fetchDetail(request);
+    }
+    function drawSoon() {
+      frame ||= requestAnimationFrame(paint);
+    }
+    function fetchDetail(address) {
+      if (requested === address) return;
+      requested = address;
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        if (map && !$("debugMap").hidden)
+          playground.debugCommand("map", {
+            address: Math.max(0, address - 512),
+          });
+      }, 90);
+    }
+
+    function follow() {
+      const a =
+        arrows.find((a) => a.from === selected && a.offset === offset) ||
+        outgoing(nodes.get(selected));
+      if (a?.to) focus(a.to, a.delta || 0);
+      else focus(selected, offset);
+    }
+    $("mapFollow").onclick = follow;
+    $("mapFocus").onclick = () => focus(picker.value, offset);
+    $("mapBack").onclick = back;
+    $("mapChanged").onclick = () =>
+      focus(
+        changed[
+          (changed.findIndex((i) => i.key === selected) + 1) % changed.length
+        ].key,
+      );
+    $("mapFit").onclick = () => {
+      remember();
+      selected = undefined;
+      offset = 0;
+      fit();
+    };
+    $("mapIn").onclick = () => {
+      remember();
+      zoom(W / 2, H / 2, 1.55);
+    };
+    $("mapOut").onclick = () => {
+      remember();
+      zoom(W / 2, H / 2, 1 / 1.55);
+    };
+    picker.onchange = () =>
+      picker.value ? focus(picker.value) : $("mapFit").click();
+    $("mapMemory").onclick = () => {
+      const item = nodes.get(selected);
+      if (!item) return;
+      openMemory(item.address + offset);
+    };
+    canvas.onkeydown = (e) => {
+      if (!map || !cam || e.ctrlKey || e.metaKey || e.altKey) return;
+      const keys = {
+        "+": "mapIn",
+        "=": "mapIn",
+        "-": "mapOut",
+        0: "mapFit",
+        Backspace: "mapBack",
+      };
+      if (Object.hasOwn(keys, e.key)) $(keys[e.key]).click();
+      else if (e.key === "Enter") follow();
+      else if (e.key.startsWith("Arrow")) {
+        if (!lastArrow || e.timeStamp - lastArrow > 350) remember();
+        lastArrow = e.timeStamp;
+        const delta = e.shiftKey ? 135 : 45;
+        cam.fit = false;
+        cam.focused = null;
+        cam.x +=
+          (((e.key === "ArrowRight") - (e.key === "ArrowLeft")) * delta) /
+          cam.z;
+        cam.y +=
+          (((e.key === "ArrowDown") - (e.key === "ArrowUp")) * delta) / cam.z;
+        drawSoon();
+      } else return;
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    canvas.addEventListener(
+      "wheel",
+      (e) => {
+        if (!map || !cam) return;
+        e.preventDefault();
+        if (e.timeStamp - lastWheel > 300 || !lastWheel) remember();
+        lastWheel = e.timeStamp;
+        zoom(
+          e.offsetX,
+          e.offsetY,
+          Math.exp(
+            -clamp(e.deltaY * (e.deltaMode ? 16 : 1), -300, 300) * 0.002,
+          ),
+        );
+      },
+      { passive: false },
+    );
+    function position() {
+      const [a, b = a] = touches.values();
+      return {
+        x: (a.x + b.x) / 2,
+        y: (a.y + b.y) / 2,
+        gap: Math.hypot(a.x - b.x, a.y - b.y),
+      };
+    }
+    canvas.onpointerdown = (e) => {
+      if (!map || !cam || e.button !== 0) return;
+      canvas.focus({ preventScroll: true });
+      canvas.setPointerCapture(e.pointerId);
+      touches.set(e.pointerId, { x: e.offsetX, y: e.offsetY });
+      gesture = { ...position(), moved: touches.size > 1 };
+    };
+    canvas.onpointermove = (e) => {
+      const x = e.offsetX,
+        y = e.offsetY;
+      if (!touches.has(e.pointerId) || !gesture) {
+        const overview = mini && contains(mini, x, y);
+        const hit = !overview && hits.findLast((b) => contains(b, x, y));
+        canvas.title = overview
+          ? "Jump to this part of the map"
+          : hit?.tip || "Drag to pan · Wheel to zoom";
+        if (hover !== hit?.key) {
+          hover = hit?.key;
+          drawSoon();
+        }
+        return;
+      }
+      touches.set(e.pointerId, { x, y });
+      const p = position(),
+        dx = p.x - gesture.x,
+        dy = p.y - gesture.y;
+      if (!gesture.moved && Math.hypot(dx, dy) < 4) return;
+      if (!gesture.moved || (gesture.gap && !gesture.saved)) remember();
+      cam.fit = false;
+      cam.focused = null;
+      cam.x -= dx / cam.z;
+      cam.y -= dy / cam.z;
+      if (gesture.gap && p.gap) zoom(p.x, p.y, p.gap / gesture.gap);
+      gesture = { ...p, moved: true, saved: true };
+      drawSoon();
+    };
+    canvas.onpointerleave = () => {
+      hover = undefined;
+      drawSoon();
+    };
+    canvas.onpointerup = canvas.onpointercancel = (e) => {
+      if (!touches.delete(e.pointerId)) return;
+      if (touches.size) {
+        gesture = { ...position(), moved: true };
+        return;
+      }
+      const click = gesture && !gesture.moved && e.type === "pointerup";
+      gesture = null;
+      if (!click || !map) return;
+      const x = e.offsetX,
+        y = e.offsetY;
+      if (mini && contains(mini, x, y)) {
+        remember();
+        cam = { x: (x - mini.x) / mini.z, y: (y - mini.y) / mini.z, z: cam.z };
+      } else {
+        const hit = hits.findLast((b) => contains(b, x, y));
+        if (hit?.count > 1) {
+          remember();
+          selected = hit.key;
+          offset = hit.offset;
+          cam.x += (hit.x + hit.w / 2 - W / 2) / cam.z;
+          cam.y += (hit.y + hit.h / 2 - H / 2) / cam.z;
+          zoom(W / 2, H / 2, Math.min(W / hit.w, H / hit.h) * 0.9);
+        } else if (hit && (hit.offset || selected === hit.key || hit.count)) {
+          selected = hit.key;
+          offset = hit.offset;
+          const item = nodes.get(selected);
+          if (offset >= (item.bytes?.length || 0))
+            fetchDetail(item.address + offset);
+        } else if (hit) focus(hit.key);
+        else {
+          selected = undefined;
+          offset = 0;
+        }
+      }
+      drawSoon();
+    };
+    new ResizeObserver(drawSoon).observe(canvas);
+    new MutationObserver(drawSoon).observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ["data-theme"],
+    });
+    return {
+      focus,
+      at(address) {
+        return items
+          .filter((o) => address >= o.address && address < o.address + o.size)
+          .sort((a, b) => a.size - b.size)[0];
+      },
+      update(event) {
+        const id =
+          event.selected +
+          "/" +
+          event.frame +
+          "/" +
+          event.frames?.[event.frame]?.name;
+        if (event.reason === "start" || (event.map && context !== id)) {
+          selected = cam = undefined;
+          lastWheel = lastArrow = 0;
+          history = [];
+          slots.clear();
+          offset = 0;
+        }
+        clearTimeout(timer);
+        requested = undefined;
+        map = event.map;
+        for (const node of $("debugMap").querySelectorAll("button,select"))
+          node.disabled = !map;
+        if (!map) {
+          touches.clear();
+          nodes.clear();
+          items = [];
+          groups = [];
+          arrows = [];
+          changed = [];
+          hover = undefined;
+          gesture = null;
+          $("mapChanged").hidden =
+            $("mapFollow").hidden =
+            $("mapGo").hidden =
+              true;
+          $("mapPath").textContent = "Map";
+          $("mapInfo").replaceChildren("Waiting for a runtime stop");
+          $("mapZoom").textContent = "";
+          picker.replaceChildren();
+        } else {
+          context = id;
+          layout();
+          if (selected && !nodes.has(selected)) {
+            selected = cam = undefined;
+            offset = 0;
+          }
+          if (selected && offset >= nodes.get(selected).size) offset = 0;
+          debugOptions(
+            picker,
+            [
+              ["", "All objects"],
+              ...[...nodes.values()].map((o) => [
+                o.key,
+                (o.group
+                  ? "Arena"
+                  : o.id
+                    ? o.owner
+                      ? "Arena object"
+                      : "Heap"
+                    : o.scope) +
+                  " · " +
+                  label(o) +
+                  (o.group ? "" : " · " + typeName(o)) +
+                  " · " +
+                  debugHex(o.address),
+              ]),
+            ],
+            selected ?? "",
+          );
+        }
+        drawSoon();
+      },
+    };
+  })();
+
+  // The Variables and write comparison tables share one scrolling model.
+  // A page has a nominal height per item. Measure only its rendered groups
+  // to account for wrapped values and expanded children in the live view.
+  function scrollTable(rows, count, height, pageSize, start, items, view) {
+    const extent = Math.min(count, 300000) * height,
+      excess = count * height - extent;
+    const margin = pageSize * height;
+    let shift = 0,
+      anchor = 0,
+      pending,
+      goal,
+      extra = [0];
+    function position() {
+      const space = extent - items.length * height;
+      const above = Math.max(0, Math.min(start * height - shift, space));
+      view.space(above, space - above);
+    }
+    function measure() {
+      if (!view.groups || !rows.clientHeight) return;
+      extra = [0];
+      for (const group of view.groups())
+        extra.push(
+          extra.at(-1) + group.getBoundingClientRect().height - height,
+        );
+    }
+    function offset(i) {
+      return (
+        i * height + extra[Math.max(0, Math.min(i - start, extra.length - 1))]
+      );
+    }
+    function current() {
+      const y = rows.scrollTop + shift;
+      let lo = 0,
+        hi = count;
+      while (lo + 1 < hi) {
+        const mid = Math.floor((lo + hi) / 2);
+        if (offset(mid) <= y) lo = mid;
+        else hi = mid;
+      }
+      return { index: lo, within: y - offset(lo) };
+    }
+    function paint() {
+      view.paint(items, start);
+      position();
+      measure();
+    }
+    async function refresh() {
+      if (excess) position();
+      const pos = current(),
+        top = pos.index;
+      view.remember?.(pos);
+      if (
+        (!start || top >= start + 8) &&
+        (start + items.length === count || top + 18 <= start + items.length)
+      ) {
+        pending = goal = undefined;
+        return;
+      }
+      const target = Math.max(0, Math.min(count - pageSize, top - 24));
+      if (pending === target || target === start) return;
+      pending = target;
+      const page = await view.load(target);
+      if (!rows.isConnected || pending !== target) return;
+      pending = undefined;
+      if (!page?.length) return;
+      // A preceding element in the new window may be expanded. Align an
+      // explicit jump to its target after measuring the real row heights.
+      const bottom =
+        !goal && rows.scrollHeight - rows.clientHeight - rows.scrollTop <= 1;
+      const { index, within } = goal ?? current();
+      start = target;
+      items = page;
+      paint();
+      if (bottom && start + items.length === count) move(offset(count));
+      else seek(index, within);
+    }
+    // Compress only the middle of very large scroll tracks. Keep a full
+    // page at either end and retain pixel precision for local movement.
+    function move(top) {
+      if (excess) {
+        const fraction = Math.max(
+          0,
+          Math.min(
+            1,
+            (top - margin) / (extent + excess - 2 * margin - rows.clientHeight),
+          ),
+        );
+        shift = Math.round(fraction * excess);
+      }
+      rows.scrollTop = top - shift;
+      anchor = rows.scrollTop;
+      refresh();
+    }
+    function seek(index, within = 0) {
+      goal = { index, within };
+      move(offset(index) + within);
+    }
+    rows.onscroll = () => {
+      if (!rows.clientHeight) return;
+      if (anchor !== rows.scrollTop) goal = undefined;
+      if (excess && anchor !== rows.scrollTop) {
+        const delta = rows.scrollTop - anchor;
+        if (
+          Math.abs(delta) < rows.clientHeight &&
+          rows.scrollTop > margin &&
+          rows.scrollTop < extent - margin - rows.clientHeight
+        )
+          return move(anchor + shift + delta);
+        const fraction =
+          (rows.scrollTop - margin) / (extent - 2 * margin - rows.clientHeight);
+        shift = Math.round(excess * Math.max(0, Math.min(1, fraction)));
+        anchor = rows.scrollTop;
+      }
+      refresh();
+    };
+    paint();
+    return { seek, measure };
+  }
+  const arrayViews = new Map();
+  function arrayRows(page, items, hit, depth, path, owner) {
+    const { key, total, start, size } = page;
+    const stop = debugState.stopId;
+    const identity = JSON.stringify([
+      debugState.selected,
+      key,
+      path,
+      owner.address,
+      owner.type,
+    ]);
+    let state = arrayViews.get(identity);
+    if (!state || state.total !== total) {
+      state = { total, index: start, within: 0, draft: "" };
+      arrayViews.set(identity, state);
+    }
+    const tr = el("tr", undefined, "arrayBox"),
+      cell = el("td");
+    cell.colSpan = 4;
+    const bar = el("div", undefined, "variablePage arrayControls");
+    const input = el("input");
+    input.type = "number";
+    input.inputMode = "numeric";
+    input.min = 0;
+    input.max = total - 1;
+    input.required = true;
+    input.placeholder = "0";
+    input.value = state.draft;
+    input.dataset.key = "index." + key;
+    input.setAttribute("aria-label", "Index in " + path);
+    input.title = "Enter an index from 0 to " + (total - 1);
+    input.oninput = () => (state.draft = input.value);
+    input.onkeydown = (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        jump();
+      }
+    };
+    const go = button("Go to index in " + path, jump);
+    go.textContent = "Go";
+    go.dataset.key = "go." + key;
+    bar.append(
+      el("span", "Index"),
+      input,
+      go,
+      el("span", "0 – " + (total - 1), "arrayRange"),
+    );
+    const rows = el("div", undefined, "arrayRows"),
+      space = el("div"),
+      table = el("table");
+    rows.tabIndex = 0;
+    rows.dataset.key = "scroll." + key;
+    rows.setAttribute("aria-label", "Scroll " + path);
+    table.setAttribute("aria-label", "Elements of " + path);
+    const cols = el("colgroup");
+    for (const width of ["27%", "31%", "auto", "78px"]) {
+      const col = el("col");
+      col.style.width = width;
+      cols.append(col);
+    }
+    table.append(cols);
+    space.append(table);
+    rows.append(space);
+    cell.append(bar, rows);
+    tr.append(cell);
+    function mark() {
+      table
+        .querySelector(":scope > tbody > tr[data-located]")
+        ?.removeAttribute("data-located");
+      if (state.target != null)
+        table.tBodies[state.target - first]?.rows[0].setAttribute(
+          "data-located",
+          "",
+        );
+    }
+    function jump() {
+      if (!input.reportValidity()) return;
+      state.target = input.valueAsNumber;
+      mark();
+      scroll.seek(state.target, Math.round((height - rows.clientHeight) / 2));
+      rows.scrollIntoView({ block: "nearest", inline: "nearest" });
+    }
+    let first;
+    const height = 26;
+    const scroll = scrollTable(rows, total, height, size, start, items, {
+      groups: () => table.tBodies,
+      paint(elements, at) {
+        first = at;
+        table.replaceChildren(cols);
+        for (const row of elements)
+          debugRows(table.createTBody(), [row], hit, depth, path);
+        mark();
+      },
+      space(above, below) {
+        space.style.paddingBlock = above + "px " + below + "px";
+      },
+      load: (target) => playground.debugVariableRows(stop, page, target),
+      remember({ index, within }) {
+        state.index = index;
+        state.within = within;
+        input.placeholder = String(index);
+      },
+    });
+    // These lists can start inside a hidden tab or a collapsed scope.
+    // Restore the logical anchor only once the rows can be measured.
+    let initial = true;
+    const resize = new ResizeObserver(() => {
+      if (!rows.isConnected || !rows.clientHeight) return;
+      scroll.measure();
+      scroll.seek(state.index, state.within);
+      if (initial && document.activeElement?.dataset.key === owner.key)
+        rows.scrollIntoView({ block: "nearest", inline: "nearest" });
+      initial = false;
+    });
+    resize.observe(rows);
+    resize.observe(table);
+    return tr;
+  }
+  function variablePage({ key, start, end, size, more }) {
+    const tr = el("tr"),
+      td = el("td"),
+      bar = el("div", undefined, "variablePage");
+    td.colSpan = 4;
+    const go = (start) => playground.debugCommand("page", { key, start });
+    const prev = button("Previous variables", () =>
+      go(Math.max(0, start - size)),
+    );
+    const next = button("Next variables", () => go(end));
+    prev.textContent = "‹ Prev";
+    next.textContent = "Next ›";
+    prev.disabled = !start;
+    next.disabled = !more;
+    const index = el("input");
+    index.type = "number";
+    index.min = 0;
+    index.value = start;
+    index.title = "Go to a zero-based index with Enter";
+    index.setAttribute("aria-label", "Start index");
+    index.onkeydown = (e) => {
+      if (e.key === "Enter" && index.checkValidity()) {
+        e.preventDefault();
+        go(index.valueAsNumber);
+      }
+    };
+    bar.append(prev, index, el("span", "– " + (end - 1)), next);
+    td.append(bar);
+    tr.append(td);
+    return tr;
+  }
+  function setWriteBreakpoints(ranges) {
+    playground.debugCommand("dataBreakpoints", { ranges });
+  }
+  function withoutWriteBreakpoint(point) {
+    return debugState.dataBreakpoints.filter((bp) =>
+      point.watchId
+        ? bp.watchId !== point.watchId
+        : bp.watchId || bp.address !== point.address || bp.size !== point.size,
+    );
+  }
+  function removeWriteBreakpoint(point) {
+    setWriteBreakpoints(withoutWriteBreakpoint(point));
+  }
+  function threadLabel(
+    id,
+    name = debugState?.threads.find((t) => t.id === id)?.name,
+  ) {
+    const label = id === 0 ? "Main" : id === -1 ? "Signal worker" : "T" + id;
+    return name
+      ? label + " (" + name.replace(/[\p{Cc}\p{Bidi_Control}]/gu, "�") + ")"
+      : label;
+  }
+  function setRearmThread(point, id) {
+    setWriteBreakpoints(
+      debugState.dataBreakpoints.map((bp) =>
+        bp.watchId === point.watchId
+          ? { watchId: point.watchId, rearmThread: id }
+          : bp,
+      ),
+    );
+  }
+  function watchSize(point) {
+    return point.size + " B" + (viewLayout(point.type) ? " + elements" : "");
+  }
+  function writeDescription(point) {
+    if (point.rearm) {
+      if (!point.addresses.length) return "Waiting for scope";
+      const target =
+        point.addresses.length === 1
+          ? debugHex(point.address)
+          : point.addresses.length + " live addresses";
+      return target + " · " + watchSize(point) + " · Any writer";
+    }
+    return (
+      debugHex(point.address) +
+      " · " +
+      watchSize(point) +
+      " · Any thread" +
+      (point.scope ? " · Until scope exit" : "")
+    );
+  }
+  function writeMenu(event, tr, point, existing, canRearm, pin) {
+    event.preventDefault();
+    const menu = $("menu");
+    const anchor = tr.querySelector("td:last-child button") || tr;
+    const bounds = anchor.getBoundingClientRect();
+    const label = existing ? "Remove data breakpoint" : "Break on write";
+    const summary = el("div", undefined, "writeMenu");
+    summary.append(
+      el("code", point.name),
+      el(
+        "small",
+        debugHex(point.address) +
+          " · " +
+          watchSize(point) +
+          " · Writes from any thread",
+      ),
+    );
+    const action = button(label, () => {
+      closeMenu();
+      if (!tr.isConnected || !debugging) return;
+      if (existing) removeWriteBreakpoint(existing);
+      else setWriteBreakpoints([...debugState.dataBreakpoints, point]);
+    });
+    action.className = "writeAction";
+    action.textContent = label;
+    menu.anchor = anchor;
+    menu.replaceChildren(summary, action);
+    if (pin) {
+      const toggle = button(pin.label, () => {
+        closeMenu();
+        if (tr.isConnected && debugging) pin.toggle();
+      });
+      toggle.textContent = pin.label;
+      menu.append(toggle);
+    }
+    if (canRearm) {
+      const selected = debugState.selected;
+      function choice(text, id) {
+        const toggle = button(text, () => {
+          closeMenu();
+          if (!tr.isConnected || !debugging) return;
+          if (existing?.rearm && id !== undefined)
+            return setRearmThread(existing, id);
+          const keep = existing
+            ? withoutWriteBreakpoint(existing)
+            : debugState.dataBreakpoints;
+          setWriteBreakpoints([
+            ...keep,
+            { ...point, rearm: id !== undefined, rearmThread: id },
+          ]);
+        });
+        toggle.textContent = text;
+        if (id !== undefined) {
+          toggle.setAttribute(
+            "aria-pressed",
+            !!existing?.rearm && (existing.rearmThread ?? null) === id,
+          );
+          toggle.title =
+            "Rearm on future calls and loop iterations. Any thread can trigger a break.";
+        }
+        menu.append(toggle);
+      }
+      if (existing?.rearm) choice("Keep only this instance");
+      choice("Rearm on " + threadLabel(selected) + " only", selected);
+      choice("Rearm on all threads", null);
+    }
+    menu.hidden = false;
+    const x = event.clientX || bounds.left,
+      y = event.clientY || bounds.bottom;
+    menu.style.left =
+      Math.max(6, Math.min(innerWidth - menu.offsetWidth - 8, x)) + "px";
+    menu.style.top =
+      Math.max(6, Math.min(innerHeight - menu.offsetHeight - 8, y)) + "px";
+    action.focus({ preventScroll: true });
+  }
+  function debugRows(table, rows, hit, depth = 0, parent = "", owner) {
+    for (const [i, row] of rows.entries()) {
+      if (row.page?.total) {
+        table.append(
+          arrayRows(row.page, rows.slice(i + 1), hit, depth, parent, owner),
+        );
+        break;
+      }
+      if (row.page) {
+        table.append(variablePage(row.page));
+        continue;
+      }
+      const tr = el("tr", undefined, row.padding ? "gap" : "");
+      const path =
+        parent + (parent && !row.name.startsWith("[") ? "." : "") + row.name;
+      const name = el("td");
+      name.style.paddingLeft = 4 + Math.min(depth, 5) * 10 + "px";
+      if (row.expandable) {
+        const toggle = button("Expand " + row.name, () =>
+          playground.debugCommand("expand", { key: row.key }),
+        );
+        toggle.textContent = (row.children ? "▾ " : "▸ ") + row.name;
+        toggle.setAttribute("aria-expanded", String(!!row.children));
+        toggle.dataset.key = row.key;
+        name.append(toggle);
+      } else name.textContent = row.name;
+      const address = el("td");
+      if (row.address !== undefined) {
+        const link = button("Inspect " + row.name + " in memory", () => {
+          openMemory(row.address);
+        });
+        link.textContent = debugHex(row.address);
+        if (
+          row.size > 0 &&
+          debugState.writeTracking === "memory" &&
+          debugState.dataBreakpoints
+        ) {
+          const point = {
+            name: path,
+            type: row.type,
+            address: row.address,
+            size: row.size,
+            scope: row.scope,
+          };
+          const watched = debugState.dataBreakpoints.find(
+            (bp) =>
+              bp.size === point.size &&
+              (bp.addresses
+                ? bp.addresses.includes(point.address)
+                : bp.address === point.address),
+          );
+          tr.toggleAttribute("data-watched", !!watched);
+          if (
+            hit &&
+            row.address < hit.address + hit.size &&
+            hit.address < row.address + row.size &&
+            hit.breakpoints.some(
+              (bp) =>
+                bp.fields &&
+                !bp.ownerExited &&
+                row.address >= bp.address &&
+                row.address + row.size <= bp.address + bp.size,
+            )
+          ) {
+            tr.dataset.written = "";
+            name.title = "Written at this data breakpoint";
+          }
+          tr.oncontextmenu = (e) => {
+            const match = row.key?.match(
+              /^(?:frame\.(\d+)\.)?((?:args|locals|(?:shared|tls)\.\d+)\.\d+)/,
+            );
+            const parts = path.match(
+              /[\p{ID_Start}_$][\p{ID_Continue}$]*|\[\d+\]/gu,
+            );
+            const pin =
+              match &&
+              parts &&
+              displayPath(parts) === path &&
+              valuePin(match[2], parts, Number(match[1] || 0));
+            writeMenu(e, tr, point, watched, row.canRearm, pin);
+          };
+          link.title +=
+            " · Right-click to " +
+            (watched ? "remove the data breakpoint" : "break on write");
+          link.setAttribute("aria-haspopup", "true");
+        }
+        address.append(link);
+      }
+      const duplicate =
+        row.address !== undefined && row.value === "@" + debugHex(row.address);
+      const type = row.type || "";
+      const annotation = el(
+        "td",
+        type.replace(/(std::span<.+),\s*4294967295[uUlL]*>$/, "$1>"),
+      );
+      annotation.title = type;
+      const value = el("td", duplicate ? "" : row.value);
+      if (!duplicate) value.title = row.value;
+      if (row.previous !== undefined) {
+        value.dataset.previous = row.previous;
+        value.title =
+          row.previous +
+          (row.wasUninitialized ? " (uninitialized)" : "") +
+          " → " +
+          row.value;
+      }
+      if (row.uninitialized) {
+        value.dataset.uninitialized = "";
+        if (row.partial) {
+          const { written, total } = row.partial;
+          value.title =
+            "Partially initialized · " +
+            written +
+            " of " +
+            total +
+            " data bytes written";
+          if (duplicate) value.textContent = written + " / " + total + " B";
+          else value.title += " · Current storage reads " + row.value;
+        } else
+          value.title =
+            "Uninitialized · " +
+            (duplicate
+              ? "Expand to inspect the current memory contents"
+              : row.value === "undefined"
+                ? "No value assigned yet"
+                : "Current storage reads " + row.value);
+        if (row.previous !== undefined)
+          value.title += " · Previously " + row.previous;
+      }
+      if (row.text) {
+        value.append(el("span", row.text, "bufferText"));
+        value.title = (value.title ? value.title + " · " : "") + row.text;
+      }
+      if (row.uninitialized || row.previous !== undefined)
+        value.setAttribute("aria-label", value.title);
+      tr.append(name, annotation, value, address);
+      table.append(tr);
+      if (row.children)
+        debugRows(table, row.children, hit, depth + 1, path, row);
+    }
+  }
+  function debugOptions(select, items, value) {
+    const options = items.map(([id, text]) => new Option(text, String(id)));
+    if (
+      select.length !== items.length ||
+      items.some(
+        ([id, text], i) =>
+          select.options[i].text !== text ||
+          select.options[i].value !== String(id),
+      )
+    )
+      select.replaceChildren(...options);
+    select.value = String(value);
+    select.disabled = !options.length;
+    select.title = select.selectedOptions[0]?.text || "";
+  }
+  const collapsedScopes = new Set();
+  let variableView;
+  function debugFrameName(frame) {
+    const iteration = frame.iterations?.length
+      ? " · iteration " + frame.iterations.map((i) => i + 1).join(" › ")
+      : "";
+    const phase = {
+      start: "before body",
+      end: "after body",
+      begin: "block start",
+      finish: "block end",
+    }[frame.phase];
+    return frame.name + iteration + (phase ? " · " + phase : "");
+  }
+  function revealDebugSource() {
+    if ($("work").classList.contains("debugFull")) toggleDebugSize();
+    if ($("work").classList.contains("debugStacked")) $("work").scrollTop = 0;
+  }
+  function viewDebugFrame(frame) {
+    if (debugStale) return;
+    revealDebugSource();
+    playground.debugCommand("frame", { id: debugState.selected, frame });
+  }
+  function renderVariables(scopes, frames, index, thread, current, hit) {
+    const variables = $("debugVariables");
+    if (variables.contains($("menu").anchor)) closeMenu();
+    const marker = $("debugLegend").firstElementChild;
+    const estimated = debugState?.writeTracking === "source";
+    marker.textContent = estimated
+      ? "Uninitialized (estimated)"
+      : "Uninitialized";
+    marker.title = estimated
+      ? "Memory tracking unavailable. Using source locations."
+      : "Uninitialized or partially written storage. Hover a value for details.";
+    const body = $("debugBody");
+    const top = frames[0];
+    const key = top && [thread.id, top.path, top.name].join("/");
+    // Stepping briefly clears the inspector. Remember its position through
+    // that transition and when viewing a caller in the same stack.
+    if (variables.querySelector("details"))
+      variableView = {
+        key: variables.dataset.frame,
+        top: variables.scrollTop,
+        body: body.scrollTop,
+      };
+    variables.dataset.frame = key || "";
+    const same = key && key === variableView?.key;
+    const focusKey = variables.contains(document.activeElement)
+      ? document.activeElement.dataset.key
+      : null;
+    const groups = new Map();
+    function group(key, label, owner, context, kind) {
+      if (groups.has(key)) return groups.get(key);
+      const section = el("details", undefined, kind);
+      const header = el("summary");
+      header.dataset.key = key;
+      header.append(el("b", label), el("code", owner), el("small", context));
+      header.title = label + " · " + owner + " · " + context;
+      section.append(header);
+      section.open = !collapsedScopes.has(key);
+      section.ontoggle = () => {
+        if (!section.isConnected) return;
+        if (section.open) collapsedScopes.delete(key);
+        else collapsedScopes.add(key);
+      };
+      groups.set(key, section);
+      return section;
+    }
+    function table(section, label, rows) {
+      const node = el("table");
+      const header = node.createTHead().insertRow();
+      for (const text of [label, "Type", "Value", "Address"])
+        header.append(el("th", text));
+      debugRows(node, rows, hit);
+      section.append(node);
+    }
+    const shared = (scope) =>
+      scope.title === "Globals" || scope.title === "Thread locals";
+    frames.forEach((frame, i) => {
+      const name = debugFrameName(frame);
+      const where =
+        frame.path && frame.line > 0
+          ? debugName(frame.path) + ":" + frame.line
+          : "Source unavailable";
+      const title = "#" + i + " " + name + " · " + where;
+      let section;
+      if (thread.replay) {
+        section = group(key, "Snapshot", name, thread.name, "frame");
+        section.firstChild.title = title;
+      } else {
+        section = el("details", undefined, "frame");
+        section.open = frame.open;
+        const header = el("summary");
+        header.title = title;
+        header.dataset.key = "stack." + i;
+        header.onclick = (event) => {
+          event.preventDefault();
+          playground.debugCommand("frameOpen", {
+            id: thread.id,
+            frame: i,
+            open: !section.open,
+          });
+        };
+        const label = el("span", undefined, "frameName");
+        label.append(el("code", name), el("span", where, "frameSource"));
+        const view = button("View frame " + title, (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          viewDebugFrame(i);
+        });
+        view.className = "frameView";
+        view.dataset.key = "view." + i;
+        view.textContent = "View";
+        view.disabled = !current || !frame.path || !(frame.line > 0);
+        if (view.disabled)
+          view.title = current
+            ? "Source unavailable"
+            : "Source changed. Restart Debug to view this frame.";
+        header.append(el("b", "#" + i), label, el("small", thread.name), view);
+        section.append(header);
+        groups.set(header.dataset.key, section);
+      }
+      section.dataset.frame = i;
+      if (i === index) section.setAttribute("aria-current", "true");
+      if (!thread.replay && !section.open) return;
+      const local =
+        i === index ? scopes.filter((s) => !shared(s)) : frame.scopes || [];
+      for (const scope of local) table(section, scope.title, scope.rows);
+      if (!local.length)
+        section.append(
+          el(
+            "p",
+            thread.replay
+              ? "No variables in scope at this step."
+              : "No variables in this frame.",
+          ),
+        );
+    });
+    for (const scope of scopes.filter(shared)) {
+      const path = scope.path || scope.rows[0]?.path;
+      const tls = scope.title === "Thread locals";
+      const kind = tls ? "tls" : "globals";
+      const owner = group(
+        kind + "/" + path,
+        scope.title,
+        path ? debugName(path) : "Program",
+        tls ? thread.name : "Shared",
+        kind,
+      );
+      table(owner, "Name", scope.rows);
+    }
+    variables.replaceChildren(...groups.values());
+    renderPins();
+    if (!groups.size)
+      variables.textContent = "Select a paused thread to inspect variables.";
+    if (focusKey)
+      variables
+        .querySelector('[data-key="' + CSS.escape(focusKey) + '"]')
+        ?.focus({ preventScroll: true });
+    if (top && !variables.hidden) {
+      variables.scrollTop = same ? variableView.top : 0;
+      body.scrollTop = same ? variableView.body : 0;
+    }
+  }
+  function debugThreadName(item) {
+    return item.signal
+      ? (Object.keys(SIGNALS).find((k) => SIGNALS[k] === item.signal) ||
+          "Signal") + " handler"
+      : threadLabel(item.id, item.name);
+  }
+  const writeCenters = new WeakMap();
+  const writeResize = new ResizeObserver((entries) => {
+    for (const { target } of entries)
+      if (target.isConnected) writeCenters.get(target)?.();
+  });
+  function writeText(text) {
+    const preview = el("div", undefined, "writeValues");
+    preview.toggleAttribute("data-changed", text.changed);
+    preview.append(
+      "UTF-8 ",
+      el("code", text.before, "before"),
+      " → ",
+      el("code", text.after, "after"),
+    );
+    return preview;
+  }
+  function writeFields(point, hit, index) {
+    const section = el("div", undefined, "writeFields");
+    const caption = el("div", undefined, "caption");
+    const { fieldCount: count, writtenRanges: ranges } = point;
+    const total = ranges.reduce((n, [a, b]) => n + b - a, 0);
+    if (hit.breakpoints.length > 1) caption.append(el("code", point.name));
+    const kind = /^\[\d+\]$/.test(point.fields[0].name) ? "Element" : "Field";
+    caption.append(
+      el(
+        "b",
+        total +
+          " of " +
+          count +
+          " " +
+          kind.toLowerCase() +
+          (count === 1 ? "" : "s") +
+          " written",
+      ),
+    );
+    if (!point.changed) caption.append(el("span", "Unchanged"));
+    const rows = el("div", undefined, "rows");
+    rows.tabIndex = 0;
+    rows.setAttribute("aria-label", "Write comparison for " + point.name);
+    const table = el("table");
+    table.setAttribute("aria-label", "Write to " + point.name);
+    table.setAttribute("aria-rowcount", count + 1);
+    const header = table.createTHead().insertRow();
+    for (const label of [kind, "Before", "After"])
+      header.append(el("th", label));
+    const body = table.createTBody();
+    rows.append(table);
+    section.append(caption);
+    if (point.text) section.append(writeText(point.text));
+    section.append(rows);
+
+    const jumps = el("div", undefined, "jumps");
+    const first = button("First written row", () => jump(0));
+    const prev = button("Previous written row", () => jump(active - 1));
+    const show = button("Show selected write", () => jump(active));
+    const next = button("Next written row", () => jump(active + 1));
+    const last = button("Last written row", () => jump(total - 1));
+    first.textContent = "«";
+    prev.textContent = "‹";
+    next.textContent = "›";
+    last.textContent = "»";
+    show.className = "current";
+    if (total > 2) jumps.append(first);
+    if (total > 1) jumps.append(prev);
+    jumps.append(show);
+    if (total > 1) jumps.append(next);
+    if (total > 2) jumps.append(last);
+    caption.append(jumps);
+
+    let active = 0,
+      selected = ranges[0][0];
+    let start = point.fieldStart;
+    const height = 22,
+      virtual = count > point.fields.length;
+    rows.classList.toggle("virtual", virtual);
+    rows.style.setProperty("--row-height", height + "px");
+    function paint(fields, at) {
+      start = at;
+      body.replaceChildren();
+      for (const [i, field] of fields.entries()) {
+        const row = body.insertRow();
+        row.setAttribute("aria-rowindex", start + i + 2);
+        row.toggleAttribute("data-written", field.written);
+        row.toggleAttribute("data-changed", field.changed);
+        if (start + i === selected) row.setAttribute("aria-current", "true");
+        const name = el("td", field.name);
+        const state = field.written
+          ? field.changed
+            ? "Written and changed"
+            : "Written, unchanged"
+          : "Outside the write";
+        row.title = [field.type, debugHex(point.address + field.offset), state]
+          .filter(Boolean)
+          .join(" · ");
+        name.setAttribute("aria-label", field.name + " · " + state);
+        row.append(
+          name,
+          el("td", field.before, "before"),
+          el("td", field.after, "after"),
+        );
+      }
+    }
+    let scroll;
+    if (virtual)
+      scroll = scrollTable(
+        rows,
+        count,
+        height,
+        point.fields.length,
+        start,
+        point.fields,
+        {
+          paint,
+          space(above, below) {
+            body.style.setProperty("--above", above + "px");
+            body.style.setProperty("--below", below + "px");
+          },
+          load: (target) => playground.debugWriteRows(hit.id, index, target),
+        },
+      );
+    else paint(point.fields, start);
+    function jump(n) {
+      active = n;
+      for (const [lo, hi] of ranges) {
+        if (n < hi - lo) {
+          selected = lo + n;
+          break;
+        }
+        n -= hi - lo;
+      }
+      first.disabled = prev.disabled = !active;
+      last.disabled = next.disabled = active === total - 1;
+      show.textContent =
+        total === 1 ? "Show write" : active + 1 + " / " + total;
+      body.querySelector("[aria-current]")?.removeAttribute("aria-current");
+      body.rows[selected - start]?.setAttribute("aria-current", "true");
+      if (!rows.clientHeight) return;
+      const center = (rows.clientHeight - header.offsetHeight) / 2;
+      if (virtual) scroll.seek(selected, height / 2 - center);
+      else {
+        const row = body.rows[selected];
+        rows.scrollTop +=
+          row.getBoundingClientRect().top -
+          rows.getBoundingClientRect().top -
+          header.offsetHeight +
+          row.offsetHeight / 2 -
+          center;
+      }
+    }
+    jump(0);
+    let lastHeight = 0;
+    writeCenters.set(rows, () => {
+      // A wide value can add a horizontal scrollbar when its page arrives.
+      // Keep the user's position when the outside height hasn't changed.
+      if (rows.offsetHeight === lastHeight) return;
+      lastHeight = rows.offsetHeight;
+      if (lastHeight) jump(active);
+    });
+    writeResize.observe(rows);
+    return section;
+  }
+  function renderWriteHit(writer, hit, viewedHit) {
+    const box = $("debugInfo");
+    const focus = box.contains(document.activeElement)
+      ? document.activeElement.dataset.role
+      : null;
+    const previous = box.querySelector(".writeHit");
+    const same = previous && hit && previous.dataset.hit === String(hit.id);
+    if (!same) {
+      writeResize.disconnect();
+      previous?.remove();
+    }
+    box.toggleAttribute("data-hit", !!hit);
+    if (!hit) return;
+    const names = hit.breakpoints.map((bp) => bp.name).join(", ");
+    const title =
+      "Data breakpoint · " +
+      debugThreadName(writer) +
+      " wrote " +
+      hit.size +
+      " B at " +
+      debugHex(hit.address) +
+      (names ? " · " + names : "");
+    const summary = same ? previous : el("div", title, "writeHit");
+    if (same) summary.firstChild.nodeValue = title;
+    summary.dataset.hit = hit.id;
+    if (!same)
+      for (const [index, point] of hit.breakpoints.entries()) {
+        if (point.fields) {
+          summary.append(writeFields(point, hit, index));
+          continue;
+        }
+        const row = el("div", undefined, "writeValues");
+        if (hit.breakpoints.length > 1) row.append(el("code", point.name));
+        if (point.before === undefined) {
+          row.append(el("span", "Write snapshot unavailable"));
+        } else {
+          row.toggleAttribute("data-changed", point.changed);
+          if (point.length < point.size)
+            row.append(
+              el(
+                "small",
+                "Bytes " +
+                  point.offset +
+                  "–" +
+                  (point.offset + point.length - 1) +
+                  " of " +
+                  point.size,
+              ),
+            );
+          const before = el("span", "Before "),
+            after = el("span", "After ");
+          before.append(el("code", point.before, "before"));
+          after.append(el("code", point.after, "after"));
+          row.append(before, el("span", "→"), after);
+          if (!point.changed && point.length === point.size)
+            row.append(el("small", "Unchanged"));
+        }
+        summary.append(row);
+        if (point.text) summary.append(writeText(point.text));
+      }
+    const links = el("div", undefined, "writeLinks");
+    function jump(thread, index, point) {
+      const owner = !!point;
+      const name = debugThreadName(thread);
+      const label = (owner ? "Owner " : "Writer ") + name;
+      const target =
+        owner && thread.state !== "paused"
+          ? thread.state
+          : point?.ownerFrame > 0
+            ? "frame #" + point.ownerFrame
+            : "";
+      const link = button(
+        "View " + (owner ? "owner " : "writer ") + name,
+        () => {
+          if (!debugStale) revealDebugSource();
+          debugView("debugVariables");
+          playground.debugCommand("thread", {
+            id: thread.id,
+            hitId: hit.id,
+            ownerIndex: index,
+          });
+        },
+      );
+      link.textContent =
+        label +
+        (target ? " · " + target : "") +
+        (owner && hit.breakpoints.length > 1 ? " · " + point.name : "");
+      link.dataset.role = owner ? "owner" + index : "writer";
+      link.setAttribute(
+        "aria-pressed",
+        owner ? viewedHit?.ownerIndex === index : !viewedHit,
+      );
+      link.title = owner
+        ? "View " +
+          point.name +
+          " on " +
+          name +
+          (thread.state !== "paused" && point.declaration
+            ? " at its declaration"
+            : "")
+        : "View the write on " + name;
+      links.append(link);
+    }
+    jump(writer);
+    const seen = new Set();
+    hit.breakpoints.forEach((point, i) => {
+      const id = point.ownerThread;
+      const key = [
+        point.storage,
+        id,
+        id != null ? point.name : "",
+        point.ownerFrame,
+        point.declaration?.path,
+        point.declaration?.line,
+      ].join("/");
+      if (seen.has(key)) return;
+      seen.add(key);
+      const owner = debugState.threads.find((t) => t.id === id);
+      if (owner && !point.ownerExited) jump(owner, i, point);
+      else
+        links.append(
+          el(
+            "span",
+            id != null
+              ? "Owner " + threadLabel(id) + " · exited"
+              : point.storage === "global"
+                ? "Shared global"
+                : "Owner unknown",
+          ),
+        );
+    });
+    if (same) summary.querySelector(".writeLinks").replaceWith(links);
+    else {
+      summary.append(links);
+      box.prepend(summary);
+      for (const rows of summary.querySelectorAll(".writeFields .rows"))
+        writeCenters.get(rows)();
+    }
+    if (focus)
+      links
+        .querySelector('[data-role="' + focus + '"]')
+        ?.focus({ preventScroll: true });
+  }
+  const stopLabels = {
+    entry: "Entry",
+    breakpoint: "Breakpoint",
+    cursor: "Reached cursor",
+    pause: "Paused by request",
+    stepOver: "Stepped over",
+    stepIn: "Stepped in",
+    stepOut: "Stepped out",
+  };
+  function renderDebugger(event) {
+    const previous = debugState;
+    debugState = event;
+    if (event.runLines) debugRunLines = event.runLines;
+    if (event.reason === "unbound")
+      notify("No executable location at the cursor.");
+    if (previous?.stopId !== event.stopId || previous?.frame !== event.frame) {
+      hideRunHere();
+      if (previous?.stopId != null) hideHover();
+    }
+    const {
+      threads,
+      selected,
+      frames = [],
+      frame,
+      scopes = [],
+      memory,
+      dataBreakpoints = [],
+    } = event;
+    const t = threads.find((item) => item.id === selected);
+    debugOptions(
+      $("debugThreads"),
+      threads.map((item) => [
+        item.id,
+        debugThreadName(item) +
+          " · " +
+          (item.dataHit
+            ? "data breakpoint"
+            : stopLabels[item.stopReason] || item.state) +
+          (item.location ? " · line " + item.location.line : "") +
+          (item.owner != null ? " · waits for " + threadLabel(item.owner) : ""),
+      ]),
+      selected,
+    );
+    for (const [id, , action] of debugActions)
+      $(id).disabled = !!debugUnavailable(action);
+    const paused = threads.filter((item) => item.state === "paused").length;
+    const replay = event.trace?.index >= 0;
+    $("debugContext").classList.toggle("replay", replay);
+    $("debugTrace").hidden = !replay;
+    $("debugReplay").hidden =
+      debugStale || !event.trace || replay || t?.state !== "paused";
+    const memoryTab = $("debugViewBar").querySelector(
+      '[aria-controls="debugBytes"]',
+    );
+    memoryTab.disabled = replay;
+    $("debugViewBar").querySelector('[aria-controls="debugMap"]').disabled =
+      replay;
+    allocationMap.update(event);
+    if (replay) {
+      const { index, length } = event.trace;
+      $("traceRuntime").hidden = event.trace.only;
+      const slider = $("tracePosition");
+      slider.max = length - 1;
+      slider.value = index;
+      slider.setAttribute(
+        "aria-valuetext",
+        "Snapshot " + (index + 1) + " of " + length,
+      );
+      slider.disabled = debugStale;
+      $("traceBack").disabled = debugStale || !index;
+      $("traceNext").disabled = debugStale || index === length - 1;
+      if (!(previous?.trace?.index >= 0)) debugView("debugVariables");
+    }
+    $("debugStatus").classList.toggle("paused", paused > 0);
+    $("debugStatus").textContent = replay
+      ? "Comptime · " + (event.trace.index + 1) + " / " + event.trace.length
+      : threads.length
+        ? paused + " / " + threads.length + " paused"
+        : "Starting debugger…";
+    const info = [];
+    const view = event.viewedHit;
+    const writer = view
+      ? threads.find((item) => item.dataHit?.id === view.id)
+      : t;
+    const hit = writer?.dataHit;
+    const owned = view && hit?.breakpoints[view.ownerIndex];
+    renderWriteHit(writer, hit, view);
+    const label = !replay && t?.state === "paused" && stopLabels[t.stopReason];
+    const simple = label && t.location && (!t.returned || frame || debugStale);
+    if (!replay && t?.state === "paused") {
+      if (simple)
+        info.push(
+          label + " · " + debugName(t.location.path) + ":" + t.location.line,
+        );
+      const target = t.interruptedTarget;
+      if (target)
+        info.push(
+          "Run to " +
+            debugName(target.path) +
+            ":" +
+            target.line +
+            " interrupted",
+        );
+    }
+    if (!debugStale && !replay && t?.returned && !frame)
+      info.push(
+        t.canStepIn
+          ? "Returned. In enters the next call."
+          : "Returned to this call. Next finishes the statement.",
+      );
+    if (
+      event.writeTracking === "source" &&
+      (dataBreakpoints.length || previous?.dataBreakpoints?.length)
+    )
+      info.push("Memory tracking unavailable. Data breakpoints are inactive.");
+    if (t?.signal) {
+      info.push("Signal " + t.signal + " on the signal stack");
+      if (
+        threads.find((item) => item.id === 0)?.wait ===
+        "signal handler to return"
+      )
+        info.push("Main has exited. Continue the handler to finish.");
+    }
+    if (t?.wait)
+      info.push(
+        "Waiting for " +
+          t.wait +
+          (t.owner != null ? " held by " + threadLabel(t.owner) : ""),
+      );
+    if (t?.locks.length) info.push("Holds " + t.locks.map(debugHex).join(", "));
+    const current = !debugStale;
+    if (current && event.sourceMarks && event.reason !== "edit")
+      markCompiledBlocks(event.sourceMarks);
+    $("restartEdited").hidden = current;
+    $("restartEdited").disabled = restartEdited;
+    if (!current)
+      info.unshift("Source changed. Undo edits or restart to step.");
+    const list = $("debugPoints");
+    const refresh =
+      !previous ||
+      event.reason === "breakpoints" ||
+      (previous.selected !== selected &&
+        dataBreakpoints.some((bp) => bp.rearm)) ||
+      JSON.stringify(previous.dataBreakpoints) !==
+        JSON.stringify(dataBreakpoints) ||
+      JSON.stringify(previous.breakpoints) !==
+        JSON.stringify(event.breakpoints);
+    if (refresh) {
+      list.replaceChildren();
+      $("debugPointCount").textContent = String(
+        event.breakpoints.length + dataBreakpoints.length,
+      );
+      if (!event.breakpoints.length && !dataBreakpoints.length)
+        list.textContent =
+          "Click a line number or press F9 to set a breakpoint. Right-click a variable to break on write.";
+      for (const point of dataBreakpoints) {
+        const entry = el("div", undefined, "writePoint");
+        const body = el("div", undefined, "writeBody");
+        const inspect = button("Inspect " + point.name + " in memory", () => {
+          if (debugState.trace?.index >= 0 || !debugState.frames?.length)
+            return notify("Pause a thread to inspect memory.");
+          const hit = debugState.threads.find((t) =>
+            debugState.viewedHit
+              ? t.dataHit?.id === debugState.viewedHit.id
+              : t.id === debugState.selected,
+          )?.dataHit;
+          const match = hit?.breakpoints.find((bp) =>
+            point.watchId
+              ? bp.watchId === point.watchId
+              : !bp.watchId &&
+                bp.name === point.name &&
+                bp.scope === point.scope,
+          );
+          const target = match?.elements
+            ? Math.max(match.address, hit.address)
+            : point.addresses?.includes(match?.address)
+              ? match.address
+              : point.address;
+          openMemory(target);
+        });
+        const detail = el("span", "Write · " + point.name);
+        inspect.disabled = point.address == null;
+        detail.append(el("small", writeDescription(point)));
+        inspect.append(detail);
+        body.append(inspect);
+        if (point.rearm) {
+          const label = el("label", "Auto-rearm");
+          const scope = el("select");
+          const options = [
+            ["", "All threads"],
+            [selected, threadLabel(selected) + " only"],
+          ];
+          if (point.rearmThread != null && point.rearmThread !== selected)
+            options.push([
+              point.rearmThread,
+              threadLabel(point.rearmThread) + " only",
+            ]);
+          debugOptions(scope, options, point.rearmThread ?? "");
+          scope.setAttribute("aria-label", "Rearm " + point.name);
+          scope.title =
+            "Choose where this declaration rearms. Writes from any thread still break.";
+          scope.onchange = () =>
+            setRearmThread(
+              point,
+              scope.value === "" ? null : Number(scope.value),
+            );
+          label.append(scope);
+          body.append(label);
+        }
+        const remove = button("Remove data breakpoint on " + point.name, () =>
+          removeWriteBreakpoint(point),
+        );
+        remove.textContent = "×";
+        entry.append(body, remove);
+        list.append(entry);
+      }
+    }
+    for (const bp of event.breakpoints) {
+      const marker = debugDocument(bp.path)?.getLineHandle(bp.line - 1)
+        ?.gutterMarkers?.debugGutter;
+      const where = debugName(bp.path) + ":" + bp.line;
+      const note = !bp.actual
+        ? "No statement at " + where
+        : bp.actual !== bp.line
+          ? where + " stops at line " + bp.actual
+          : "";
+      if (marker) {
+        marker.classList.toggle("unverified", !bp.actual);
+        marker.title =
+          note || "Breakpoint in " + debugName(bp.path) + " on line " + bp.line;
+      }
+      if (refresh) {
+        const entry = button("Go to " + where, () => {
+          if (debugStale)
+            return notify(
+              "Restart Debug to locate this breakpoint in the edited source.",
+            );
+          revealDebugSource();
+          const doc = debugDocument(bp.path, true);
+          if (doc && bp.line <= doc.lineCount())
+            jumpTo({ line: bp.line - 1, ch: 0 });
+        });
+        entry.append(
+          el(
+            "span",
+            where +
+              (bp.trace
+                ? " · comptime"
+                : !bp.actual
+                  ? " · unresolved"
+                  : bp.actual === bp.line
+                    ? ""
+                    : " → " + bp.actual),
+          ),
+        );
+        entry.classList.toggle("unverified", !bp.actual);
+        list.append(entry);
+      }
+      if (note) info.push(note);
+    }
+    if (replay)
+      info.push(
+        "Recorded during compilation · " +
+          debugName(frames[0].path) +
+          ":" +
+          frames[0].line,
+      );
+    else if (!event.breakpoints.length && !dataBreakpoints.length && !hit)
+      info.push("Click a line number or press F9 to set a breakpoint.");
+    $("debugInfo").toggleAttribute(
+      "data-simple",
+      !!simple && info.length === 1 && !hit,
+    );
+    $("debugNote").textContent = info.join(" · ");
+    if (
+      event.reason === "state" &&
+      previous?.selected === selected &&
+      previous?.threads.find((x) => x.id === selected)?.state === t?.state
+    )
+      return;
+    const f = frames[frame];
+    if (event.reason !== "frameOpen") {
+      clearDebugLine();
+      if (hit && event.reason === "thread") clearSourceJump();
+      const follow =
+        ["stop", "thread", "frame"].includes(event.reason) ||
+        previous?.selected !== selected;
+      const location = !frame && t?.canStepIn ? t.location : undefined;
+      if (f && current)
+        showDebugLocation(f, follow, location).catch((error) =>
+          notify(error.message),
+        );
+      else if (current && event.reason === "thread" && owned?.declaration) {
+        const { path, line } = owned.declaration;
+        const doc = debugDocument(path, true);
+        if (doc && line > 0 && line <= doc.lineCount())
+          jumpTo({ line: line - 1, ch: 0 });
+      }
+    }
+    if (replay) status(output, "Comptime replay", "busy");
+    else if (executing && !waitingForInput) {
+      if (paused)
+        status(
+          output,
+          paused + " thread" + (paused === 1 ? "" : "s") + " paused",
+          "busy",
+          "Paused " + paused,
+        );
+      else status(output, "Running…", "busy");
+    }
+    renderVariables(
+      scopes,
+      frames,
+      frame,
+      t && { id: t.id, name: replay ? "Zig" : debugThreadName(t), replay },
+      current,
+      hit,
+    );
+    if (owned && !f)
+      $("debugVariables").textContent =
+        debugThreadName(t) +
+        " is " +
+        t.state +
+        ". " +
+        (current && owned.declaration
+          ? "Declaration at " +
+            debugName(owned.declaration.path) +
+            ":" +
+            owned.declaration.line +
+            ". "
+          : "") +
+        "Variables are available when the thread pauses.";
+    if (hit && event.reason === "thread" && f) {
+      const variables = $("debugVariables");
+      const target =
+        owned?.storage === "tls"
+          ? [...variables.querySelectorAll(".tls")].find(
+              (section) =>
+                !owned.declaration ||
+                section.firstChild.dataset.key ===
+                  "tls/" + owned.declaration.path,
+            )
+          : variables.querySelector(".frame[aria-current]");
+      if (target) {
+        target.open = true;
+        variables.scrollTop +=
+          target.getBoundingClientRect().top -
+          variables.getBoundingClientRect().top;
+      }
+    }
+    if (hit && (event.reason === "stop" || event.reason === "thread"))
+      $("debugBody").scrollTop = 0;
+    const address = $("debugAddress");
+    address.disabled = !f || replay;
+    if (event.reason === "invalidAddress")
+      notify("Address outside program memory.");
+    if (document.activeElement !== address || event.reason === "memory") {
+      address.value = memory ? debugHex(memory.start) : "";
+      address.removeAttribute("aria-invalid");
+    }
+    const bytes = memory?.bytes;
+    const dump = document.createDocumentFragment();
+    const previousMemory = memory?.previous;
+    const annotate = memoryFields(event.map, memory);
+    for (let i = 0; i < bytes?.length; i += 8) {
+      const row = Array.from(bytes.slice(i, i + 8));
+      dump.append(
+        (i ? "\n" : "") +
+          (memory.start + i).toString(16).padStart(8, "0") +
+          "  ",
+      );
+      for (const [j, byte] of row.entries()) {
+        if (j) dump.append(" ");
+        const hex = byte.toString(16).padStart(2, "0");
+        const old =
+          previousMemory?.bytes[memory.start + i + j - previousMemory.start];
+        const cell = el("span");
+        if (old === undefined || old === byte) cell.textContent = hex;
+        else {
+          const change = el("mark", hex);
+          change.title = old.toString(16).padStart(2, "0") + " → " + hex;
+          cell.append(change);
+        }
+        cell.dataset.byte = i + j;
+        annotate(cell, memory.start + i + j);
+        dump.append(cell);
+      }
+      dump.append(" ".repeat(2 + 3 * (8 - row.length)));
+      for (const [j, byte] of row.entries()) {
+        const cell = el(
+          "span",
+          byte >= 32 && byte < 127 ? String.fromCharCode(byte) : ".",
+          "ascii",
+        );
+        cell.dataset.byte = i + j;
+        dump.append(cell);
+      }
+    }
+    const memoryView = $("debugMemory");
+    if (memory && memoryStart !== memory.start) {
+      if (memoryStart != null && !pendingMemory) {
+        memoryHistory.push(memoryPosition());
+        if (memoryHistory.length > 100) memoryHistory.shift();
+        memoryFuture.length = 0;
+      }
+      memoryStart = memory.start;
+      memoryAnchor = null;
+      memoryCursor = 0;
+    }
+    memoryView.replaceChildren(
+      bytes?.length ? dump : f ? "Enter a valid address and press Enter." : "",
+    );
+    if (memoryView.dataset.start !== String(memory?.start)) {
+      memoryView.dataset.start = String(memory?.start);
+      memoryView.scrollTop = memoryView.scrollLeft = 0;
+    }
+    const restore =
+      memory && pendingMemory?.start === memory.start ? pendingMemory : null;
+    if (restore) {
+      memoryAnchor = restore.anchor;
+      memoryCursor = restore.cursor;
+      memoryWidth = restore.width;
+      $("memoryOrder").value = restore.order;
+      $("memoryInterpreter").open = restore.open;
+      pendingMemory = null;
+    }
+    interpretMemory();
+    if (restore) {
+      memoryView.scrollLeft = restore.left;
+      memoryView.scrollTop = restore.top;
+    }
+  }
+  $("debug").onclick = toggleDebug;
+  $("debug").disabled = !interactive;
+  $("debugConsole").onclick = () => showDebugger(false);
+  $("debugKill").onclick = () =>
+    debugState?.trace?.only ? stopProgram() : sendSignal("SIGKILL");
+  $("debugClear").onclick = clearBreakpoints;
+  $("debugReplay").onclick = () =>
+    playground.debugCommand("trace", { index: 0 });
+  $("tracePosition").oninput = (e) =>
+    playground.debugCommand("trace", { index: e.target.valueAsNumber });
+  $("traceBack").onclick = () =>
+    playground.debugCommand("trace", { index: debugState.trace.index - 1 });
+  $("traceNext").onclick = () =>
+    playground.debugCommand("trace", { index: debugState.trace.index + 1 });
+  $("traceRuntime").onclick = () => playground.debugCommand("runtime");
+  $("debugThreads").onchange = (e) =>
+    playground.debugCommand("thread", { id: Number(e.target.value) });
+  const memoryHistory = [],
+    memoryFuture = [];
+  let memoryStart,
+    memoryAnchor = null,
+    memoryCursor = 0,
+    memoryWidth = 4,
+    pendingMemory;
+  function memoryPosition() {
+    const view = $("debugMemory");
+    return {
+      start: memoryStart,
+      anchor: memoryAnchor,
+      cursor: memoryCursor,
+      width: memoryWidth,
+      order: $("memoryOrder").value,
+      open: $("memoryInterpreter").open,
+      top: view.scrollTop,
+      left: view.scrollLeft,
+    };
+  }
+  function openMemory(address) {
+    debugView("debugBytes");
+    playground.debugCommand("memory", { address });
+  }
+  function travelMemory(from, to) {
+    if (!from.length || pendingMemory || !debugState?.memory) return;
+    to.push(memoryPosition());
+    pendingMemory = from.pop();
+    openMemory(pendingMemory.start);
+  }
+  $("memoryBack").onclick = () => travelMemory(memoryHistory, memoryFuture);
+  $("memoryForward").onclick = () => travelMemory(memoryFuture, memoryHistory);
+  function memoryRange() {
+    const start =
+      memoryAnchor == null
+        ? memoryCursor
+        : Math.min(memoryAnchor, memoryCursor);
+    const width =
+      memoryAnchor == null
+        ? memoryWidth
+        : Math.abs(memoryCursor - memoryAnchor) + 1;
+    return {
+      start,
+      width,
+      size: Math.min(width, debugState.memory.bytes.length - start),
+    };
+  }
+  function interpretMemory() {
+    const memory = debugState?.memory;
+    const panel = $("memoryInterpreter");
+    panel.hidden = !memory;
+    $("memoryBack").disabled = !memory || !memoryHistory.length;
+    $("memoryForward").disabled = !memory || !memoryFuture.length;
+    if (!memory) return;
+    const { start, width, size } = memoryRange();
+    const chooser = $("memoryWidth");
+    chooser.options[0].textContent = width + " B selected";
+    chooser.value = memoryAnchor == null ? String(memoryWidth) : "range";
+    for (const node of $("debugMemory").querySelectorAll("[data-byte]")) {
+      const offset = Number(node.dataset.byte);
+      node.toggleAttribute(
+        "data-selected",
+        panel.open && offset >= start && offset < start + size,
+      );
+      node.classList.toggle("cursor", panel.open && offset === memoryCursor);
+    }
+    $("memorySelection").textContent =
+      debugHex(memory.start + start) + " · " + size + " B";
+    const values = $("memoryValues"),
+      follow = $("memoryFollow");
+    follow.disabled = true;
+    follow.textContent = "Follow";
+    follow.title = "Select a valid non-null 32-bit address";
+    values.replaceChildren();
+    const bytes = memory.bytes;
+    const text = bufferText(bytes.subarray(start, start + size), size, false);
+    if (size !== width || ![1, 2, 4, 8].includes(width)) {
+      add("UTF-8", text);
+      values.append(
+        size !== width
+          ? "Not enough bytes in this view. Read from the selection or choose a smaller width."
+          : "Select 1, 2, 4 or 8 bytes for numbers. Right-click the selection to watch writes.",
+      );
+      return;
+    }
+    const data = new DataView(bytes.buffer, bytes.byteOffset + start, size);
+    const little = $("memoryOrder").value === "little",
+      bits = size * 8;
+    const read = (kind) =>
+      data["get" + (size === 8 && kind !== "Float" ? "Big" : "") + kind + bits](
+        0,
+        little,
+      );
+    const value = read("Uint");
+    function add(label, text) {
+      const field = el("span");
+      if (label === "UTF-8") field.className = "bufferText";
+      field.append(el("small", label), el("code", String(text)));
+      values.append(field);
+    }
+    add("Hex", "0x" + value.toString(16).padStart(2 * size, "0"));
+    add(
+      "Binary",
+      value.toString(2).padStart(bits, "0").match(/.{8}/g).join(" "),
+    );
+    add("u" + bits, value);
+    add("i" + bits, read("Int"));
+    if (size >= 4) add("f" + bits, read("Float"));
+    add("UTF-8", text);
+    if (size === 4 && value > 0 && value < memory.size) {
+      follow.disabled = false;
+      follow.title = "Read memory at " + debugHex(value);
+      follow.textContent = "Follow " + debugHex(value);
+      follow.onclick = () => openMemory(value);
+    }
+  }
+  function selectByte(offset, extend = false) {
+    const view = $("debugMemory");
+    if (!extend) memoryAnchor = null;
+    else memoryAnchor ??= memoryCursor;
+    memoryCursor = Math.min(
+      debugState.memory.bytes.length - 1,
+      Math.max(0, offset),
+    );
+    $("memoryInterpreter").open = true;
+    interpretMemory();
+    view.focus({ preventScroll: true });
+    view
+      .querySelector(".cursor")
+      ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+  $("memoryInterpreter").ontoggle = interpretMemory;
+  $("memoryWidth").onchange = (e) => {
+    memoryCursor = memoryRange().start;
+    memoryAnchor = null;
+    memoryWidth = Number(e.target.value);
+    interpretMemory();
+  };
+  $("memoryOrder").onchange = interpretMemory;
+  $("debugMemory").onclick = (e) => {
+    const byte = e.target.closest("[data-byte]");
+    if (byte) selectByte(Number(byte.dataset.byte), e.shiftKey);
+  };
+  $("debugMemory").onkeydown = (e) => {
+    if (!debugState?.memory || e.ctrlKey || e.metaKey || e.altKey) return;
+    const delta = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -8, ArrowDown: 8 }[
+      e.key
+    ];
+    if (!delta) return;
+    e.preventDefault();
+    // Extend from the leading/trailing edge of the displayed value. Keep
+    // a manual one-byte range distinct from the original decoding width.
+    if (e.shiftKey && memoryAnchor == null) {
+      const { start, size } = memoryRange();
+      memoryAnchor = delta > 0 ? start : start + size - 1;
+      memoryCursor = delta > 0 ? start + size - 1 : start;
+    }
+    selectByte(memoryCursor + delta, e.shiftKey);
+  };
+  $("debugMemory").oncontextmenu = (e) => {
+    const cell = e.target.closest("[data-byte]");
+    if (!cell || debugState?.writeTracking !== "memory") return;
+    const index = Number(cell.dataset.byte);
+    let { start, size, width } = memoryRange();
+    if (
+      !$("memoryInterpreter").open ||
+      index < start ||
+      index >= start + size
+    ) {
+      selectByte(index);
+      ({ start, size, width } = memoryRange());
+    }
+    if (size !== width) {
+      e.preventDefault();
+      return notify(
+        "Choose a smaller width or select the exact bytes to watch.",
+      );
+    }
+    const address = debugState.memory.start + start;
+    const existing = debugState.dataBreakpoints.find(
+      (bp) =>
+        bp.size === size &&
+        (bp.address === address || bp.addresses?.includes(address)),
+    );
+    writeMenu(
+      e,
+      cell,
+      { name: debugHex(address), address, size },
+      existing,
+      false,
+    );
+  };
+  $("debugAddress").oninput = (e) => e.target.removeAttribute("aria-invalid");
+  $("debugRead").onsubmit = (e) => {
+    e.preventDefault();
+    const input = $("debugAddress"),
+      text = input.value.trim(),
+      address = Number(text);
+    if (
+      !/^(?:0x[0-9a-f]+|[0-9]+)$/i.test(text) ||
+      !Number.isSafeInteger(address) ||
+      address >= (debugState?.memorySize ?? 0)
+    ) {
+      input.setAttribute("aria-invalid", "true");
+      input.focus();
+      input.select();
+      return notify(
+        "Enter a decimal or hexadecimal address within program memory.",
+      );
+    }
+    input.removeAttribute("aria-invalid");
+    playground.debugCommand("memory", { address });
+  };
   function running(value) {
     busy = value;
+    $("debug").disabled =
+      language === "rs" || !interactive || (busy && !debugging);
     interrupted = false;
     signalControls(false);
     for (const id of [
@@ -7674,6 +14296,7 @@ export async function startEditor({
     closeMenu();
     if (filePath && !binary) {
       editor.setOption("readOnly", value);
+      if (touchEditor) updateTouchTools();
       updateDocumentState();
     }
   }
@@ -7758,7 +14381,7 @@ export async function startEditor({
     programArgs.focus();
   };
 
-  async function run() {
+  async function run(withDebugger = false) {
     if (runButton.disabled) return;
     revealBookConsole();
     if (busy) return stopProgram();
@@ -7778,8 +14401,17 @@ export async function startEditor({
       const current = revision;
       if (!(await preloadCompiler()) || current !== revision) return;
     }
-    const previousCheck = cancelCheck();
+    // Let an identical in-flight debug build finish instead of killing its
+    // compiler worker and starting the same work again. Stop still aborts it.
+    const previousCheck =
+      withDebugger === true &&
+      checkTask?.debug &&
+      !checkTask.cancelled &&
+      checkTask.revision === revision
+        ? checkTask.done
+        : cancelCheck();
     saveFile();
+    debugging = withDebugger === true;
     const fileVersion = fileStore.fileRevision();
     changedDuringRun = false;
     showPanels(true);
@@ -7788,18 +14420,44 @@ export async function startEditor({
     const originalExample = sourceDoc.isClean() || sample?.source === source;
     resetConsole();
     selectConsole(build);
+    if (debugging) {
+      debugSnapshot = source;
+      debugState = null;
+      memoryStart = pendingMemory = undefined;
+      memoryHistory.length = memoryFuture.length = 0;
+      $("memoryInterpreter").open = false;
+      editor.setOption("gutters", [
+        "debugRunGutter",
+        ...editor.getOption("gutters"),
+      ]);
+      collapsedScopes.clear();
+      arrayViews.clear();
+      variableView = null;
+      debugView("debugVariables");
+      renderDebugger({ threads: [], breakpoints: [], reason: "start" });
+    }
     running(true);
     status(build, "Starting compiler…", "busy");
     let report = "",
-      started = false;
+      started = false,
+      markEnd = false;
     function onCompilerEvent(event) {
-      if (event.type === "stage") {
-        if (event.name === "Running") {
+      if (event.type === "debugger") {
+        renderDebugger(event);
+      } else if (event.type === "stage") {
+        if (event.name === "Replaying comptime") {
+          showBuildReport(report, "Succeeded", false, event);
+          selectConsole(output);
+          showDebugger(true);
+        } else if (event.name === "Running") {
           signalControls(true);
           showBuildReport(report, "Succeeded", false, event);
           status(output, "Running…", "busy");
           // A memory retry can emit Running again. Switch only on the first handoff.
-          if (!started) selectConsole(output);
+          if (!started) {
+            selectConsole(output);
+            if (debugging) showDebugger(true);
+          }
           started = true;
         } else {
           if (executing) {
@@ -7834,7 +14492,7 @@ export async function startEditor({
     }
     try {
       if (previousCheck) await previousCheck;
-      if (!interrupted && !changedDuringRun) {
+      if (!debugging && !interrupted && !changedDuringRun) {
         const edits = await formattingEdits(source);
         // The editor stays writable. A newer draft must never be replaced by
         // edits computed for the snapshot that started this run.
@@ -7844,14 +14502,24 @@ export async function startEditor({
         }
       }
       if (interrupted) throw new Error("Stopped");
+      if (!changedDuringRun) beginBuildReport();
       const result = await compiler().run({
         ...buildOptions(),
         source,
         args,
+        debug: debugging && { breakpoints: breakpointLines() },
         interactive,
         captureOutput: false,
         onEvent: onCompilerEvent,
       });
+      if (result.traceOnly) {
+        status(output, "Trace complete", "ok");
+        outputHistory.append(
+          "stdout",
+          "Comptime trace complete. No runtime entry point.",
+        );
+        return;
+      }
       if (result.phase !== "run") {
         showBuildReport(
           report,
@@ -7881,14 +14549,14 @@ export async function startEditor({
           result.code === 0 ? "stdout" : "failure",
           result.code === 0 ? "Program finished without output." : label,
         );
-      } else outputHistory.finish();
+      } else markEnd = true;
     } catch (error) {
       const cause = error.message.match(
         /^(?:Killed|Terminated) by (SIG[A-Z0-9]+)/,
       );
       const label =
         cause?.[1] || (error.message === "Stopped" ? "Stopped" : "Error");
-      if (!executing) {
+      if (!executing && !debugState?.trace?.only) {
         showBuildReport(
           report + (report ? "\n" : "") + error.message,
           label,
@@ -7898,31 +14566,62 @@ export async function startEditor({
         return;
       }
       status(output, label, "bad");
+      let message = error.message;
+      if (debugging && message.includes("wasm_bindgen_")) {
+        console.error(error);
+        message =
+          "The debugger failed in this browser. You can still use Run without breakpoints.";
+      }
       outputHistory.append(
         "failure",
-        (outputHistory.empty ? "" : "\n") + error.message,
+        (outputHistory.empty ? "" : "\n") + message,
       );
     } finally {
+      if (!outputHistory.empty) outputHistory.finish(markEnd);
       stopClock?.();
+      if (debugging) {
+        clearDebugLine();
+        clearCompiledMarks();
+        const tabs = activeDirectory.debugLibraries;
+        for (const [path, tab] of tabs)
+          if (!debugMarks.has(tab.doc)) tabs.delete(path);
+        debugging = false;
+        debugState = null;
+        debugSnapshot = null;
+        debugStale = false;
+        debugRunLines = null;
+        pins.clear();
+        hideRunHere();
+        hideHover();
+        editor.setOption(
+          "gutters",
+          editor.getOption("gutters").filter((g) => g !== "debugRunGutter"),
+        );
+        allocationMap.update({ reason: "start" });
+        showDebugger(false);
+      }
       running(false);
       if (started) {
         if (args.length || stackedIO.matches) selectInput(programArgs);
         refreshFiles();
         if (fileStore.fileRevision() !== fileVersion) filesChanged();
       }
-      if (changedDuringRun) scheduleCheck();
+      if (restartEdited) {
+        restartEdited = false;
+        run(true);
+      } else if (changedDuringRun) scheduleCheck();
     }
   }
 
-  for (const b of document.querySelectorAll("[data-lang]"))
-    b.onclick = () => select(b.dataset.lang);
   for (const menu of Object.values(standards))
     menu.onchange = () => {
       scheduleInlays(true);
       editor.closeHint();
       hideHover();
       hideSignature();
+      ++docRequest;
       if (library) openFile("");
+      else showTabs();
       jumps.length = futureJumps.length = 0;
       cancelCheck();
       resetConsole();
@@ -8570,7 +15269,7 @@ export async function startEditor({
     event.clipboardData.setData("text/plain", outputHistory.text());
     event.preventDefault();
   });
-  runButton.onclick = run;
+  runButton.onclick = () => run();
   stdin.oninput = () => {
     playground.noteActivity();
     refreshInputLinks();
@@ -8578,13 +15277,21 @@ export async function startEditor({
   $("toggle").onclick = () =>
     workspace.classList.toggle(mobile.matches ? "open" : "closed");
   $("shade").onclick = () => workspace.classList.remove("open");
-  function showPanels(visible) {
+  let autoHidden = false;
+  function showPanels(visible, temporary = false) {
+    restoreShortConsole = restoreDebugConsole = false;
+    autoHidden = temporary && !visible;
     const previous = visible ? $("showIO") : $("hideIO");
     const moveFocus = document.activeElement === previous;
     workspace.classList.toggle("panelsHidden", !visible);
+    $("togglePanels").setAttribute("aria-expanded", visible);
     if (moveFocus)
       $(visible ? "hideIO" : "showIO").focus({ preventScroll: true });
   }
+  function togglePanels() {
+    showPanels(workspace.classList.contains("panelsHidden"));
+  }
+  $("togglePanels").onclick = togglePanels;
   $("hideIO").onclick = () => showPanels(false);
   $("showIO").onclick = () => showPanels(true);
   function splitter(id, variable, area, horizontal, reverse = false) {
@@ -8593,11 +15300,20 @@ export async function startEditor({
     function resize(value) {
       const rect = area.getBoundingClientRect();
       const length = horizontal ? rect.width : rect.height;
-      const min = id === "sidebarSplit" ? 190 : id === "ioSplit" ? 295 : 110;
+      const min =
+        id === "debugSplit"
+          ? 345
+          : id === "sidebarSplit"
+            ? 190
+            : id === "ioSplit"
+              ? 264
+              : 110;
       const max =
-        id === "sidebarSplit"
-          ? Math.min(450, length - 550)
-          : length - (horizontal ? 275 : 175);
+        id === "debugSplit"
+          ? length - 560
+          : id === "sidebarSplit"
+            ? Math.min(450, length - 550)
+            : length - (horizontal ? 275 : 175);
       workspace.style.setProperty(
         variable,
         Math.max(min, Math.min(max, value)) + "px",
@@ -8643,9 +15359,15 @@ export async function startEditor({
   splitter("sidebarSplit", "--side", workspace, true);
   splitter("filesSplit", "--files", $("sidebar"), false);
   splitter("editorSplit", "--bottom", $("work"), false, true);
+  splitter("debugSplit", "--debug-width", $("work"), true, true);
   splitter("ioSplit", "--stdin", $("io"), true, true);
   document.addEventListener("keydown", (e) => {
-    if (document.querySelector("dialog[open]")) return;
+    if (
+      e.defaultPrevented ||
+      e.isComposing ||
+      document.querySelector("dialog[open]")
+    )
+      return;
     if (e.key === "Escape") {
       if (vimEnabled && wrapper.contains(e.target)) return;
       if (!$("menu").hidden) {
@@ -8653,7 +15375,10 @@ export async function startEditor({
         closeMenu();
       } else if (workspace.classList.contains("open"))
         workspace.classList.remove("open");
-      else if (!editor.state.completionActive) showPanels(true);
+      else if ($("work").classList.contains("debugFull")) {
+        consume(e);
+        toggleDebugSize();
+      } else if (!editor.state.completionActive) showPanels(true);
     }
   });
   inputState(false);
@@ -8664,6 +15389,10 @@ export async function startEditor({
   const { openManual } = attachManual({
     CM,
     editor,
+    get language() {
+      return language;
+    },
+    lookupReference: manual,
     wrapper,
     docTabs,
     activateDoc,
@@ -8728,10 +15457,15 @@ export async function startEditor({
     closeMenu();
     if ($("prompt").open) $("prompt").close();
     activeDirectory = next;
+    // Debug marks belong to the current exercise or scratch example.
+    activeDirectory.libraries ??= new Map();
+    if (!activeDirectory.libraries.has(lang))
+      activeDirectory.libraries.set(lang, new Map());
+    activeDirectory.debugLibraries = activeDirectory.libraries.get(lang);
     files = next.files;
     filePath = previewPath = "";
     previousFile = library = null;
-    fileDocs.clear();
+    fileDocs = new Map();
     expanded.clear();
     // Each exercise owns one synced directory. Load it into the selected
     // compiler tree on every switch, without writing a new sync revision.
@@ -8747,43 +15481,7 @@ export async function startEditor({
     fileStore.setFiles(files);
   }
 
-  // The pointer example uses the same temporary, read-only tab as a header.
-  // Keep line decorations on their document, independent of cursor and undo.
-  function traceView(sample) {
-    const preview = sample
-      ? { path: "demo.c", trace: true, doc: new CM.Doc(sample, modes.c) }
-      : null;
-    const doc = preview?.doc ?? sourceDoc;
-    let handle;
-    function clear() {
-      if (handle) doc.removeLineClass(handle, "background", "traceLine");
-      handle = null;
-    }
-    return {
-      visible: () => editor.getDoc() === doc,
-      show() {
-        if (!this.visible()) openFile("", false, preview);
-      },
-      highlight(line) {
-        clear();
-        if (!line || line > doc.lineCount()) return;
-        handle = doc.addLineClass(line - 1, "background", "traceLine");
-        if (this.visible())
-          editor.scrollIntoView({ line: line - 1, ch: 0 }, 42);
-      },
-      destroy() {
-        clear();
-        // Wait for Svelte to finish unmounting before rendering the tab list.
-        if (preview)
-          queueMicrotask(() => {
-            if (library === preview) openFile("");
-          });
-      },
-    };
-  }
-
   const bridge = {
-    traceView,
     workspace,
     editor,
     openManual,

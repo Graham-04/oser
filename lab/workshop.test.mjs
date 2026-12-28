@@ -7,12 +7,6 @@ import { suite, verdict } from "../src/ide/workshop/cases.js";
 import { findExercise, snippet } from "../src/ide/workshop/links.js";
 import { records } from "../src/ide/workshop/store.js";
 import { search } from "../src/ide/workshop/search.js";
-import {
-  decode,
-  display,
-  demo,
-  instrument,
-} from "../src/ide/workshop/trace.js";
 import { compare, restore } from "../src/ide/workshop/versions.js";
 
 const { pages } = JSON.parse(readFileSync("dist/lab.json", "utf8"));
@@ -60,55 +54,13 @@ test("search ranks exercises by exact slug, filters by kind and accepts skipped 
       slug: "echo",
       detail: "/unix/echo/",
     },
-    { kind: "Command", title: "Memory visualizer", detail: "" },
+    { kind: "Command", title: "Debug and inspect memory", detail: "" },
     { kind: "Note", title: "Notes", detail: "", keywords: "word count" },
   ];
   assert.equal(search(rows, "echo")[0], rows[1]);
   assert.deepEqual(search(rows, "ECHO", "Man"), [rows[0]]);
-  assert.deepEqual(search(rows, "memviz"), [rows[2]]);
+  assert.deepEqual(search(rows, "dbgm"), [rows[2]]);
   assert.deepEqual(search(rows, "word count"), [rows[3]]);
-});
-
-test("C probes respect shadowing, initialization, argument evaluation and literal text", () => {
-  assert.throws(() => instrument("int answer;"), /main/);
-  const source = instrument(
-    'int main(void){int n; n = 1; {int n=2; n++;} char *p=malloc(n++); free(p); puts("free(p)"); return n;}',
-  ).split('#line 1 "main.c"')[1];
-  assert.doesNotMatch(
-    source.slice(0, source.indexOf("n = 1")),
-    /ws_value\("n"/,
-  );
-  assert.match(source, /n = 1;.*ws_value\("n"/);
-  assert.equal(source.match(/ws_malloc\(n\+\+\)/g).length, 1);
-  assert.equal(source.match(/ws_free\(p\)/g).length, 1);
-  assert.ok(source.includes('puts("free(p)")'));
-  assert.match(instrument(demo), /ws_calloc\(2, sizeof \*items\)/);
-});
-
-test("Wasm trace decoding preserves stderr and identifies live and freed pointer targets", () => {
-  const trace = [
-    "L|2",
-    "V|count|int|48|4|07000000",
-    "V|alias|int*|64|4|30000000",
-    "V|@|heap|96|8|070000000c000000",
-    "V|p|int*|80|4|64000000",
-    "L|3",
-    "V|@|freed|96|8|",
-    "V|p|int*|80|4|60000000",
-    "L|4",
-    "V|p|int*|80|4|00000000",
-  ]
-    .map((x) => "\x1e" + x + "\x1f")
-    .join("");
-  const { frames, errors } = decode("keep\n" + trace);
-  assert.equal(errors, "keep\n");
-  assert.equal(frames[0].locals[1].target, "count");
-  assert.equal(frames[0].locals[2].target, "heap + 4 · 12");
-  assert.equal(frames[1].locals[0].target, "freed");
-  assert.equal(frames[2].locals[0].value, "NULL");
-  assert.equal(display("int", "ffffffff"), "-1");
-  assert.equal(display("unsigned int", "ffffffff"), "4294967295");
-  assert.equal(display("float", "0000803f"), "1");
 });
 
 test("snapshots and cases are isolated by device account, exercise and language", async () => {

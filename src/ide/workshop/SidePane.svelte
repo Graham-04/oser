@@ -3,7 +3,6 @@
   import Notes from "../Notes.svelte";
   let { studio } = $props();
   const panels = {
-    memory: { name: "Memory", icon: "trace", load: () => import("./Memory.svelte") },
     snapshots: { name: "Snapshots", icon: "history", load: () => import("./Snapshots.svelte") },
   };
   let active = $derived(panels[studio.side]);
