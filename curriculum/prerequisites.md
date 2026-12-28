@@ -61,4 +61,3 @@ Assuming you are good with everything so far, try [the first Unix exercise](01-u
 [@man7-strlen-3]: https://man7.org/linux/man-pages/man3/strlen.3.html
 [@shell]: https://missing.csail.mit.edu/2020/course-shell/
 [@git]: https://git-scm.com/book/en/v2/Git-Basics-Recording-Changes-to-the-Repository
-[@hello]: https://beej.us/guide/bgc/html/split/hello-world.html
