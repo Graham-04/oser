@@ -14,7 +14,8 @@ The editable roadmap lives in Markdown. Astro turns it into reference pages, dow
 | Roadmap tree, account dialog or discussion | [src/components](../src/components/) |
 | Exercise selection, panels, quiz behavior or reading a book | [src/ide](../src/ide/) |
 | Editor controls, program execution or language support | [editor adapter](../src/ide/editor/) and [runtime tools](../lab/README.md) |
-| Test cases, notes integration, snapshots or memory traces | [Workshop tools](../src/ide/workshop/) |
+| Standalone preview on compiler.oser.cc and its fallback cache | [compiler proxy](../compiler-proxy/README.md) |
+| Test cases, notes integration or snapshots | [Workshop tools](../src/ide/workshop/) |
 | Browser persistence and synchronization | [workspaces](../lab/workspaces.js) and [sync](../lab/sync.js) |
 | Authentication, public comments, sync limits or database schema | [worker](../worker/) |
 | Static assets and baseline response headers | [public](../public/) |

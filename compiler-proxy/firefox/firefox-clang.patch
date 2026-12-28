@@ -1,0 +1,16 @@
+--- a/playground.js
++++ b/playground.js
+@@ -526,11 +526,11 @@
+       type:"prepareClang", id:++this.#queryId
+     });
+     try {
++      // The receiving worker closes its port after reading the reply. Closing
++      // here can make Firefox reject the shared Clang resources with messageerror.
+       port.postMessage({result:await task});
+     } catch (error) {
+       if (this.#clangResources === task) this.#clangResources = undefined;
+       port.postMessage({error:error.message});
+-    } finally {
+-      port.close();
+     }
+   }

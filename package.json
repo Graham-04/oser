@@ -33,11 +33,12 @@
     "lab:trial": "node --max-http-header-size=65536 lab/intake/trial.mjs",
     "knowledge:sync": "node site/knowledge/sync.mjs",
     "knowledge:report": "npm run build && node site/knowledge/coverage.mjs",
-    "knowledge:test": "node site/knowledge/sync.mjs --check && node --test site/knowledge/model.test.mjs"
+    "knowledge:test": "node site/knowledge/sync.mjs --check && node --test site/knowledge/model.test.mjs",
+    "compiler:connect": "node compiler-proxy/setup.mjs",
+    "compiler:check": "tsc -p compiler-proxy && wrangler deploy --cwd compiler-proxy --dry-run --outdir .wrangler/bundle && node --test compiler-proxy/*.test.mjs"
   },
   "dependencies": {
     "@astrojs/svelte": "9.1.7",
-    "@lezer/cpp": "1.1.6",
     "astro": "7.5.2",
     "better-auth": "1.7.31",
     "diff": "9.0.0",

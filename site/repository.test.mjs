@@ -8,8 +8,13 @@ const read = (path) => readFileSync(path, "utf8");
 test("contributor docs link to files in this checkout and current npm commands", () => {
   const scripts = JSON.parse(read("package.json")).scripts;
   const problems = [];
-  for (const path of globSync(["*.md", "{docs,lab,knowledge,site}/**/*.md"])) {
-    if (path.endsWith("-HANDOFF.md")) continue;
+  // Private root notes can link to drafts outside the public checkout.
+  const exclude = read(".gitignore")
+    .split(/\r?\n/)
+    .filter((line) => line.startsWith("/") && line.endsWith(".md"))
+    .map((line) => line.slice(1));
+  const docs = ["*.md", "{compiler-proxy,docs,lab,knowledge,site}/**/*.md"];
+  for (const path of globSync(docs, { exclude })) {
     const source = read(path);
     for (const [, command] of source.matchAll(/npm run ([\w:-]+)/g))
       if (!Object.hasOwn(scripts, command))

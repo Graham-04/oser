@@ -1,0 +1,16 @@
+{
+  "$schema": "../node_modules/wrangler/config-schema.json",
+  "name": "oser-compiler",
+  "main": "worker.ts",
+  "compatibility_date": "2026-12-22",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "upload_source_maps": false,
+  "routes": [{ "pattern": "compiler.oser.cc", "custom_domain": true }],
+  "r2_buckets": [
+    { "binding": "BUILDS", "bucket_name": "oser-compiler-fallback" }
+  ],
+  "secrets": { "required": ["COMPILER_URL"] }
+}

@@ -1,0 +1,160 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="setup" content="SETUP_NONCE" />
+    <title>OSER · Connect the compiler</title>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      :root {
+        color-scheme: dark;
+        background: #151718;
+        color: #edece8;
+        font:
+          16px/1.55 system-ui,
+          sans-serif;
+      }
+      main {
+        max-width: 640px;
+        margin: clamp(30px, 10vh, 120px) auto;
+        padding: 0 22px;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        border-bottom: 1px solid #383b3d;
+        padding-bottom: 16px;
+      }
+      b {
+        font:
+          800 25px ui-monospace,
+          monospace;
+        letter-spacing: -1px;
+        color: #f6ce80;
+      }
+      small {
+        font:
+          13px ui-monospace,
+          monospace;
+        color: #91d9b1;
+      }
+      h1 {
+        font-size: clamp(22px, 4vw, 29px);
+        margin: 33px 0 10px;
+        line-height: 1.2;
+        letter-spacing: -0.6px;
+      }
+      p {
+        color: #bdc3c7;
+        margin: 0 0 28px;
+      }
+      code,
+      a {
+        color: #8bd3ff;
+        font:
+          0.97em ui-monospace,
+          monospace;
+      }
+      label {
+        display: block;
+        font-size: 14px;
+        font-weight: 600;
+      }
+      input,
+      button {
+        font: inherit;
+        border-radius: 6px;
+        padding: 11px 14px;
+      }
+      input {
+        display: block;
+        width: 100%;
+        background: #1d2022;
+        color: #fff;
+        border: 1px solid #515758;
+        margin: 8px 0 18px;
+      }
+      input:focus-visible,
+      button:focus-visible {
+        outline: 2px solid #f6ce80;
+        outline-offset: 3px;
+      }
+      button {
+        background: #f6ce80;
+        color: #181819;
+        font-weight: 650;
+        border: none;
+        cursor: pointer;
+      }
+      button:disabled {
+        opacity: 0.6;
+        cursor: default;
+      }
+      output {
+        display: block;
+        margin-top: 18px;
+        font-size: 15px;
+        color: #91d9b1;
+      }
+      output.error {
+        color: #ffad99;
+      }
+      footer {
+        border-top: 1px solid #383b3d;
+        margin-top: 28px;
+        padding-top: 17px;
+        color: #aeb3b6;
+        font-size: 14px;
+      }
+      #visit {
+        margin-top: 14px;
+        display: inline-block;
+      }
+      [hidden] {
+        display: none !important;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <header><b>~oser/</b><small>● Local setup</small></header>
+      <h1>Connect the compiler</h1>
+      <p>
+        Make Robert’s standalone IDE public at <code>compiler.oser.cc</code>.
+        This won’t change the roadmap or Workshop.
+      </p>
+      <div id="entry">
+        <label for="address">Private HTTPS address of the IDE</label>
+        <input
+          id="address"
+          type="password"
+          placeholder="Paste the full URL"
+          autocomplete="off"
+          spellcheck="false"
+          autocapitalize="off"
+          aria-describedby="privacy"
+        />
+        <button type="button" id="connect">Check and connect</button>
+      </div>
+      <output id="result" role="status" aria-live="polite"></output>
+      <a
+        id="visit"
+        hidden
+        href="https://compiler.oser.cc/"
+        target="_blank"
+        rel="noopener noreferrer"
+        >Open compiler.oser.cc ↗</a
+      >
+      <footer id="privacy">
+        This Mac checks the page, JavaScript and WebAssembly before sending the
+        address to Cloudflare as a Worker secret. The setup tool keeps no local
+        copy. Future changes to these files go live on refresh.
+      </footer>
+    </main>
+    <script src="/connect.js"></script>
+  </body>
+</html>

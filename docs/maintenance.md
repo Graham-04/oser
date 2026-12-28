@@ -16,10 +16,11 @@ npm ci --ignore-scripts
 npm run check
 npm test
 npm run test:workshop
+npm run compiler:check
 npm audit
 ```
 
-The first three checks cover types, the Directory, Markdown links and exports, the knowledge graph and the API running with local D1. The Workshop suite builds the editor and docs without downloading a compiler. For a full integration run, build the [public preview](../lab/README.md) and run `npm run test:lab`. Builds share `dist/`, so run them sequentially.
+The checks cover types, the Directory, Markdown links and exports, the knowledge graph and the API running with local D1. The Workshop suite builds the editor and docs without downloading a compiler. The [standalone compiler proxy](../compiler-proxy/README.md) tests use local fixtures and require no server address. For a full integration run, build the [public preview](../lab/README.md) and run `npm run test:lab`. Builds share `dist/`, so run them sequentially.
 
 ## Releasing
 

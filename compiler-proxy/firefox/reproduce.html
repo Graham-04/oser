@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Firefox message port check</title>
+<style>
+  body { max-width: 50em; margin: 3em auto; padding: 0 1em; font: 1rem/1.5 system-ui; color-scheme: light dark; }
+  th, td { text-align: left; padding: .5em; border-bottom: 1px solid #8888; }
+  table { border-collapse: collapse; width: 100%; }
+</style>
+<h1>Clang resource transfer check</h1>
+<p>Each test sends a single reply through a port created by a dedicated worker.
+The worker closes its end after reading the message or receiving an error.</p>
+<table>
+<thead><tr><th>Payload</th><th>Sender closes immediately</th><th>Receiver closes after delivery</th></tr></thead>
+<tbody></tbody>
+</table>
+<p id="status">Testing…</p>
+<script type="module">
+const workerSource = `
+  onmessage = () => {
+    const {port1,port2} = new MessageChannel();
+    port1.onmessage = port1.onmessageerror = event => {
+      port1.close();
+      postMessage(event.type);
+    };
+    postMessage(port2, [port2]);
+  };
+`;
+const url = URL.createObjectURL(new Blob([workerSource], {type:"text/javascript"}));
+function send(payload, closeNow) {
+  return new Promise(resolve => {
+    const worker = new Worker(url);
+    const end = result => {
+      clearTimeout(timer);
+      worker.terminate();
+      resolve(result);
+    };
+    const timer = setTimeout(() => end("Timed out"), 5000);
+    worker.onerror = e => end(e.message);
+    worker.onmessage = ({data}) => {
+      if (typeof data === "string") return end(data);
+      try {
+        data.postMessage({result: payload});
+        if (closeNow) data.close();
+      } catch (e) { end(e.name); }
+    };
+    worker.postMessage("start");
+  });
+}
+const status = document.getElementById("status");
+try {
+  const items = [
+    ["Ordinary bytes", new Uint8Array(8)],
+    ["Compiled WASM", await WebAssembly.compile(Uint8Array.of(0,97,115,109,1,0,0,0))],
+  ];
+  if (typeof SharedArrayBuffer === "function")
+    items.push(["Shared bytes", new Uint8Array(new SharedArrayBuffer(8))]);
+  for (const [name, data] of items) {
+    const row = document.querySelector("tbody").insertRow();
+    row.insertCell().textContent = name;
+    for (const closeNow of [true, false])
+      row.insertCell().textContent = await send(data, closeNow);
+  }
+  status.textContent = "Finished. A successful delivery reads “message”. " +
+    (crossOriginIsolated ? "Cross-origin isolation is active." : "Shared bytes require cross-origin isolation.");
+} catch (e) {
+  status.textContent = e.message;
+} finally {
+  URL.revokeObjectURL(url);
+}
+</script>
+</html>

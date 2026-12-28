@@ -22,6 +22,7 @@ You can also [file an issue](https://github.com/sampsn/oser/issues/new/choose) o
 | Exercise, local examples, questions and reading | The exercise file, for example [the echo exercise](curriculum/01-unix-tools/01a.md) |
 | Reference lists | [Books](curriculum/books.md), [techniques](curriculum/techniques.md) and [DSA](curriculum/dsa.md) |
 | Workshop, Docs or reader layout | [Frontend](src/), [architecture](docs/architecture.md) and [local preview](site/README.md) |
+| Standalone compiler preview and offline fallback | [Compiler proxy](compiler-proxy/README.md) |
 | Compiler integration and local tools | [Workshop runtime](lab/README.md) and [editor](src/ide/editor/) |
 | Accounts, discussion or sync | [Worker](worker/) and [API tests](site/api.test.mjs) |
 
@@ -63,6 +64,9 @@ Use Node 24 with npm and Python 3 on macOS, Linux or WSL. Fork the repository, c
 | Check content, exports, redirects and the local API | `npm test` |
 | Build the Workshop and run its tests without fetching compiler assets | `npm run test:workshop` |
 | Run runtime tests including offline manuals and Rust | `npm run workshop:build` then `npm run test:lab` |
+| Test the standalone compiler proxy locally with simulated upstream files | `npm run compiler:check` |
+
+If a check asks you to sync a Markdown file, run `npm run knowledge:sync` and review the generated link definitions at the end of the file. Include the updated file in your pull request.
 
 The Workshop preview serves a static build. Restart `npm run workshop` after a source change. It uses a disposable local database. Each build replaces `dist/`, so finish one before starting another.
 
