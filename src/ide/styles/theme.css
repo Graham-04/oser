@@ -1,0 +1,143 @@
+#lab button {
+  font-weight: 400;
+}
+#lab svg {
+  stroke-width: 1.6;
+}
+#lab :is(button, a, summary):focus-visible,
+dialog button:focus-visible {
+  outline: 1px solid var(--gold);
+  outline-offset: -1px;
+}
+#lab :is(#run, #complete[aria-pressed="true"] + #next):focus-visible {
+  outline: 2px solid var(--on-accent);
+  outline-offset: -4px;
+}
+:is(#lab, dialog)
+  :is(
+    input:not([type="checkbox"], [type="radio"], [type="range"]),
+    textarea
+  ):focus-visible {
+  outline: none;
+}
+:is(#lab, dialog) input:not([type="checkbox"], [type="radio"], [type="range"]) {
+  border-color: transparent;
+  background: var(--raised);
+}
+:is(#lab, dialog)
+  input:not([type="checkbox"], [type="radio"], [type="range"]):focus {
+  background: var(--selected);
+}
+/* Floating surfaces rise by fill and shadow. */
+dialog,
+#menu,
+#notice,
+#signalMenu,
+#lab .toolbarMenu,
+#refResults,
+.CodeMirror-hints {
+  border: 0;
+  background: var(--float);
+  border-radius: 10px;
+  box-shadow: 0 8px 28px var(--shadow);
+}
+#lab #sideSplit {
+  flex-basis: 1px;
+}
+@media (width > 820px) {
+  #lab[data-mode="split"] {
+    --divider-size: 1px;
+    --pane-header-height: 40px;
+  }
+}
+/* A calmer code palette: five hues, down from nine. */
+:root {
+  .cm-keyword {
+    color: light-dark(#8033aa, #c3a6ff);
+  }
+  :is(.cm-type, .cm-def, .cm-function, .cm-property) {
+    color: light-dark(#21578d, #8bb7ef);
+  }
+  :is(.cm-string, .cm-string-2) {
+    color: light-dark(#226c34, #a3cfa0);
+  }
+  :is(.cm-atom, .cm-number, .cm-builtin) {
+    color: light-dark(#8a5000, #e0b48a);
+  }
+  :is(.cm-meta, .cm-operator, .cm-nest0, .cm-nest1, .cm-nest2) {
+    color: light-dark(#55555a, #abaaae);
+  }
+  .cm-variable-2 {
+    color: var(--code);
+  }
+  .cm-comment {
+    color: var(--placeholder);
+  }
+}
+/* Mono is for code and program text only. Labels, keys, counts and status use Geist. */
+:is(#lab, dialog)
+  :is(
+    #brand,
+    kbd,
+    #recorded,
+    .metrics,
+    #position,
+    #vimMode,
+    #findCount,
+    .appMessage,
+    .eyebrow,
+    .indexLetters,
+    .cell-label,
+    .refBar small,
+    .explorer h3,
+    .explorer summary small,
+    .entry > span,
+    .tracePosition,
+    .traceControls span,
+    .entries button span,
+    .option span,
+    .queue h2 span,
+    #refQuery,
+    #currentManual,
+    #thirdParty summary small,
+    #catalog summary small
+  ),
+#lab .prose li::marker,
+#lab #stdin::placeholder {
+  font-family: Geist, system-ui, sans-serif;
+}
+:is(#lab, dialog) :is(.metrics, #findCount, .tracePosition) {
+  font-variant-numeric: tabular-nums;
+}
+/* The size a divider gives a pane. It is set on that pane alone and never
+   inherited, so dragging restyles one element instead of the whole app. */
+@property --pane-size {
+  syntax: "*";
+  inherits: false;
+}
+/* Shared look of the Workshop. Fills and spacing separate things, not outlines.
+   Gold marks the logo, the main action, what is current or switched on, and
+   focus. Green means finished. */
+#lab {
+  --read-bg: var(--panel);
+  font-size: 13px;
+  --done: light-dark(#087248, #6bdeb0);
+  --done-soft: light-dark(#0872481f, #6bdeb024);
+}
+html[style*="--saved-width"] #lab {
+  --lesson-size: var(--saved-width);
+}
+html[style*="--saved-height"] #lab {
+  --lesson-height: var(--saved-height);
+}
+@keyframes hold {
+  from {
+    visibility: hidden;
+  }
+  to {
+    visibility: visible;
+  }
+}
+body:has(#lab[aria-busy="true"]) {
+  animation: hold 500ms step-end !important;
+}

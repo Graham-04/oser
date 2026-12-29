@@ -1,0 +1,290 @@
+@media (width > 820px) {
+  #lab #filesPane > .bar,
+  #lab .noteBar,
+  #lab #io .bar {
+    height: 40px;
+    padding: 0 8px;
+    border-bottom-color: transparent;
+  }
+}
+/* The editor's sidebar: Files above, Examples below, built from the same rows.
+   Rows are 28px with highlights 8px from each edge. Icons and chevrons start
+   16px in and text 40px in. Each level down moves both by 16px. */
+#lab #sidebar .bar {
+  gap: 0;
+  height: 40px;
+  padding: 0 10px 0 16px;
+}
+#lab[data-mode] #sidebar #filesPane > .bar {
+  gap: 2px;
+  height: 40px;
+  padding-left: 10px;
+  border-bottom: 0;
+}
+#lab #sidebar :is(h2, #exampleToggle) {
+  color: var(--text);
+  font:
+    500 13px Geist,
+    system-ui,
+    sans-serif;
+  letter-spacing: 0;
+}
+#lab #sidebar .bar :is(.actions button, #filterButton, #hideFiles) {
+  flex: none;
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--muted);
+  background: none;
+}
+#lab #sidebar .bar :is(.actions button, #filterButton, #hideFiles):hover:enabled {
+  color: var(--text);
+}
+#lab #sidebar .bar svg {
+  width: 16px;
+  height: 16px;
+}
+#lab #sidebar .actions {
+  gap: 0;
+}
+/* The padding reaches past the label, so the text keeps its place. */
+#lab #sidebar #exampleToggle {
+  gap: 4px;
+  height: 28px;
+  margin-left: -8px;
+  padding: 0 6px 0 8px;
+  background: none;
+}
+#lab #sidebar #exampleToggle svg {
+  width: 14px;
+  height: 14px;
+  color: var(--muted);
+  transition: transform 0.12s;
+}
+#lab #sidebar #exampleToggle:hover svg {
+  color: var(--text);
+}
+#lab #sidebar #exampleToggle[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+#lab #sidebar #filter {
+  flex: none;
+  width: auto;
+  height: 28px;
+  margin: 0 8px 8px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--fill);
+  color: var(--text);
+  font:
+    13px Geist,
+    system-ui,
+    sans-serif;
+}
+#lab #sidebar #filter::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+#lab #sidebar #filter::-webkit-search-cancel-button {
+  display: none;
+}
+/* The scrollbar takes the place of the right inset, so rows never change width. */
+#lab :is(#tree, #catalog) {
+  min-height: 0;
+  padding: 0 0 8px 8px;
+  overflow: hidden scroll;
+}
+@supports selector(::-webkit-scrollbar) {
+  #lab :is(#tree, #catalog) {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+  #lab :is(#tree, #catalog)::-webkit-scrollbar {
+    width: 8px;
+  }
+  #lab :is(#tree, #catalog)::-webkit-scrollbar-track {
+    background: none;
+  }
+  #lab :is(#tree, #catalog)::-webkit-scrollbar-thumb {
+    border: solid transparent;
+    border-width: 0 2px;
+    border-radius: 4px;
+    background: var(--fill-strong) padding-box;
+  }
+}
+/* Files */
+#lab #tree .row {
+  --row-height: 28px;
+  gap: 0;
+}
+#lab #tree .row > button:first-child {
+  gap: 0;
+  color: var(--soft);
+  font-size: 13px;
+}
+#lab #tree .row > button:first-child > svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0 8px;
+}
+#lab #tree .arrow {
+  color: var(--muted);
+}
+#lab #tree [aria-expanded="true"] > .arrow {
+  transform: rotate(90deg);
+}
+#lab #tree .row > button + button {
+  width: 24px;
+  min-width: 24px;
+  height: 24px;
+  margin-right: 2px;
+}
+#lab #tree .row small {
+  flex: none;
+  margin-left: 8px;
+  color: var(--muted);
+  font-size: 12px;
+  opacity: 1;
+}
+#lab #tree .row.current {
+  background: var(--selected);
+}
+#lab #tree .row.current > button:first-child {
+  color: var(--text);
+}
+/* The row where a new or renamed entry gets its name. The whole row is the
+   field, so nothing changes size or moves once the name is set. */
+#lab #tree .naming {
+  background: var(--fill-strong);
+}
+#lab #tree .naming > svg {
+  flex: none;
+  margin: 0 2px 0 8px;
+  color: var(--muted);
+}
+#lab #tree .naming input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  margin: 0;
+  padding: 0 8px 0 6px;
+  border: 0;
+  border-radius: 0 6px 6px 0;
+  outline: none;
+  background: none;
+  color: var(--text);
+  font:
+    13px Geist,
+    system-ui,
+    sans-serif;
+}
+#lab #tree .naming p {
+  position: absolute;
+  z-index: 1;
+  inset: 100% 2px auto 26px;
+  margin: 2px 0 0;
+  padding: 6px;
+  border-radius: 4px;
+  background: var(--float);
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 16px;
+}
+#lab #tree .naming p:empty {
+  display: none;
+}
+/* Examples */
+#lab #catalog {
+  --level: 0;
+}
+#lab #catalog details {
+  --level: 1;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+#lab #catalog details details {
+  --level: 2;
+}
+#lab #catalog :is(summary, button) {
+  width: 100%;
+  min-height: 28px;
+  border-radius: 6px;
+  background: none;
+  font:
+    400 13px/20px Geist,
+    system-ui,
+    sans-serif;
+}
+#lab #catalog summary {
+  gap: 8px;
+  height: 28px;
+  padding: 0 8px;
+  color: var(--text);
+}
+#lab #catalog details details > summary {
+  padding-left: 24px;
+}
+#lab #catalog summary svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  padding: 1px;
+  color: var(--muted);
+  transition: transform 0.12s;
+}
+#lab #catalog details[open] > summary svg {
+  transform: rotate(90deg);
+}
+#lab #catalog summary small {
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+#lab #catalog button {
+  display: block;
+  height: auto;
+  padding: 4px 8px 4px calc(32px + 16px * var(--level));
+  color: var(--soft);
+  text-align: left;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+#lab #catalog .reference {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 4px 8px;
+  color: var(--text);
+}
+#lab #catalog .reference svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+#lab #catalog :is(summary, button):hover {
+  background: var(--hover);
+  color: var(--text);
+}
+#lab #catalog button.active {
+  background: var(--selected);
+  color: var(--text);
+}
+#lab #catalog button small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+#lab #catalog p {
+  margin: 0;
+  padding: 4px 8px;
+  color: var(--muted);
+  font-size: 13px;
+}

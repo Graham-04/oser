@@ -1,0 +1,197 @@
+/* Reference viewer: its toolbar. The article itself is styled by editor/article.css. */
+#manBar {
+  position: relative;
+  z-index: 9;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 12px 0 8px;
+  background: var(--base);
+  color: var(--muted);
+  font-size: 12px;
+}
+#manBar[hidden] {
+  display: none;
+}
+#lab #manBar button {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+  white-space: nowrap;
+}
+#lab #manBar button:hover:enabled {
+  color: var(--text);
+}
+#lab
+  #manBar
+  :is(.refSwitch [aria-pressed="true"], #refContents[aria-expanded="true"]) {
+  background: var(--selected);
+  color: var(--text);
+}
+#lab #manBar :is(.refHistory, #editorTools) button {
+  width: 28px;
+  min-width: 28px;
+  padding: 0;
+}
+#manBar .refHistory svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+}
+.refHistory,
+.refSwitch {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+.refSwitch {
+  gap: 2px;
+}
+#refSearch {
+  position: relative;
+  z-index: 20;
+  display: flex;
+  flex: 1;
+  align-items: center;
+  max-width: 400px;
+  min-width: 120px;
+}
+#refSearch > svg {
+  position: absolute;
+  left: 8px;
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+  pointer-events: none;
+}
+#lab #refQuery {
+  width: 100%;
+  height: 28px;
+  padding: 0 8px 0 32px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--raised);
+  color: var(--text);
+  font-size: 13px;
+}
+#refQuery::placeholder {
+  color: var(--muted);
+}
+#refResults {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 4px);
+  left: 0;
+  width: max(100%, 320px);
+  max-height: min(350px, 44vh);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 4px;
+  border-radius: 8px;
+}
+#refResults [role="option"] {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  color: var(--text);
+  font: 13px/20px var(--mono);
+  cursor: pointer;
+}
+#refResults [role="option"]:is(:hover, [aria-selected="true"]) {
+  background: var(--selected);
+}
+#refResults span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#refResults small {
+  color: var(--muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+#refResults p {
+  margin: 4px 8px;
+}
+#lab #refVariants {
+  max-width: 30%;
+  --dropdown-fill: var(--raised);
+}
+#manContext {
+  min-width: 0;
+  margin-left: auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#manBar a {
+  color: var(--link);
+}
+#manBar #editorTools {
+  position: static;
+  margin: 0;
+}
+/* The page covers the editor, which stays underneath for Find and Vim. */
+#editor.webManual {
+  --track-width: 0px !important;
+}
+#editor.webManual #scrollTrack {
+  display: none;
+}
+#editor.webManual .CodeMirror {
+  grid-column: 1;
+  z-index: 2;
+  background: transparent;
+  pointer-events: none;
+}
+#editor.webManual .CodeMirror-scroll {
+  opacity: 0;
+}
+#editor.webManual .CodeMirror-dialog {
+  pointer-events: auto;
+}
+#editor.webManual #editorTools {
+  right: 12px;
+}
+#editor.webManual :is(#replaceText, #replaceOne, #replaceAll) {
+  display: none;
+}
+#langref,
+.stdReference,
+.cReference {
+  position: relative;
+  grid-area: 2/1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  container-type: inline-size;
+}
+@container source (width <= 880px) {
+  #manContext,
+  .refHistory {
+    display: none;
+  }
+}
+@container source (width <= 620px) {
+  #manBar {
+    flex-wrap: wrap;
+    gap: 4px;
+    height: auto;
+    padding: 6px 8px;
+  }
+  #refSearch {
+    order: -1;
+    flex-basis: 100%;
+    max-width: none;
+  }
+}

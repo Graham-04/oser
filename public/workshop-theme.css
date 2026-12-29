@@ -1,54 +1,94 @@
+@font-face {
+  font-family: Geist;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/Geist-Regular.ttf") format("truetype");
+}
+@font-face {
+  font-family: Geist;
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src: url("/fonts/Geist-Italic.ttf") format("truetype");
+}
+@font-face {
+  font-family: Geist;
+  font-weight: 500;
+  font-display: swap;
+  src: url("/fonts/Geist-Medium.ttf") format("truetype");
+}
+@font-face {
+  font-family: Geist;
+  font-weight: 600;
+  font-display: swap;
+  src: url("/fonts/Geist-SemiBold.ttf") format("truetype");
+}
 :root {
   color-scheme: dark;
-  --base: #111317;
-  --panel: #17191e;
-  --bar: #1b1e24;
-  --line: #30333c;
-  --text: #e5e7ee;
-  --soft: #b3b9c6;
-  --muted: #9299a8;
-  --gold: #ffb74d;
-  --green: #73d9a5;
-  --strong: #fff;
-  --border: #404653;
-  --subtle: #d7dae3;
-  --placeholder: #858d9d;
-  --scroll: #3a3f4a;
-  --accent-fill: #ffb74d;
-  --accent-text: #ffca76;
-  --accent-soft: #413322;
-  --accent-track: #705432;
-  --selected: #353944;
-  --raised: #22252d;
-  --shadow: #0006;
-  --danger: #ff9797;
-  --stop: #69323a;
+  --base: #121213;
+  --panel: #0d0d0e;
+  --bar: #0d0d0e;
+  --line: #242426;
+  --text: #ededee;
+  --soft: #d0d0d3;
+  --muted: #b0b0b4;
+  --gold: #f0b45a;
+  --link: #8bb7ef;
+  --green: #6bdeb0;
+  --purple: #c3a6ff;
+  --teal: #7fd1c7;
+  --strong: #f7f7f8;
+  --border: #303032;
+  --subtle: #dcdcde;
+  --placeholder: #9a9a9e;
+  --scroll: #38383a;
+  --accent-fill: #f0b45a;
+  --accent-hover: #ffc772;
+  --on-accent: #231a0c;
+  --accent-text: #ededee;
+  --accent-soft: #29292b;
+  --accent-track: #404042;
+  --selected: #ffffff1a;
+  --raised: #1c1c1d;
+  --float: #212123;
+  --shadow: #0008;
+  --scrim: #000000a6;
+  --danger: #ff938f;
+  --stop: #4a2526;
   --stop-text: #ffc9c6;
-  --code: #d8dfe9;
-  --gutter: #788296;
-  --guide: #363c48;
-  --current: #1b1e25;
-  --jump: #ffb74d42;
-  --selection: #313849;
-  --selection-focus: #344968;
-  --search: #825c30;
-  --hint: #3a475d;
-  --console: #15171c;
-  --stdout: #dce1ec;
-  --stderr: #ff9999;
+  --code: #dededf;
+  --gutter: #8c8c90;
+  --guide: #29292b;
+  --current: #18181a;
+  --jump: #ffffff1f;
+  --selection: #323234;
+  --selection-focus: #2b3d57;
+  --search: #5e4a26;
+  --hint: #39393b;
+  --console: #121213;
+  --stdout: #dededf;
+  --stderr: #ff938f;
   --diagnostic: #ffb4ad;
-  --warning: #ffd081;
-  --echo: #81dab1;
-  --send-disabled: #30333d;
-  --disabled-text: #9da5b3;
-  --hover: #272b34;
-  --warm: #362e23;
+  --warning: #f7a266;
+  --echo: #6bdeb0;
+  --eof: #b0b0b4;
+  --send-disabled: #252527;
+  --disabled-text: #9a9a9e;
+  --hover: #ffffff0f;
+  --warm: #f0b45a1f;
+  --fill: #ffffff12;
+  --fill-strong: #ffffff20;
   --mono:
     "Cascadia Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
-  font:
-    14px/1.45 "Segoe UI",
-    system-ui,
-    sans-serif;
+  /* The type scale. Text to read uses these, so it follows the browser's own
+     text size setting. At the default setting they are 12, 13, 14, 16 and 20px. */
+  --text-caption: 0.75rem;
+  --text-ui: 0.8125rem;
+  --text-read: 0.875rem;
+  --text-page: 1rem;
+  --text-title: 1.25rem;
+  /* Light text on dark looks heavy without this. Dark text on light looks thin with it. */
+  -webkit-font-smoothing: antialiased;
   color: var(--text);
   background: var(--base);
   scrollbar-color: var(--scroll) transparent;
@@ -56,47 +96,78 @@
 }
 :root[data-theme="light"] {
   color-scheme: light;
+  -webkit-font-smoothing: auto;
   --base: #fff;
-  --panel: #f4f6f9;
-  --bar: #edf1f6;
-  --line: #d7dde6;
-  --text: #1e2838;
-  --soft: #42516a;
-  --muted: #58667a;
-  --gold: #995000;
+  --panel: #f7f7f7;
+  --bar: #f7f7f7;
+  --line: #e6e6e6;
+  --text: #1d1d1f;
+  --soft: #4c4c4f;
+  --muted: #5e5e61;
+  --gold: #8a5a00;
+  --link: #2f64a3;
   --green: #087248;
-  --strong: #101827;
-  --border: #bcc6d4;
-  --subtle: #303f54;
-  --placeholder: #677488;
-  --scroll: #bbc4d0;
-  --accent-fill: #ffb449;
-  --accent-text: #824000;
-  --accent-soft: #ffedcf;
-  --accent-track: #eed1a3;
-  --selected: #fff;
-  --raised: #fff;
-  --shadow: #18293e24;
+  --purple: #7a3aa6;
+  --teal: #006d71;
+  --strong: #0f0f10;
+  --border: #d4d4d4;
+  --subtle: #343436;
+  --placeholder: #69696c;
+  --scroll: #c4c4c4;
+  --accent-fill: #f0b45a;
+  --accent-text: #1d1d1f;
+  --accent-soft: #e9e9e9;
+  --accent-track: #c9c9c9;
+  --selected: #00000014;
+  --raised: #efefef;
+  --float: #fff;
+  --shadow: #0003;
+  --scrim: #00000059;
   --danger: #b4293a;
   --stop: #ffdfdf;
   --stop-text: #a1122b;
-  --code: #233148;
-  --gutter: #64748b;
-  --guide: #d8dfe9;
-  --current: #f1f5fa;
-  --jump: #ffba4066;
-  --selection: #dde6f3;
+  --code: #27272a;
+  --gutter: #737376;
+  --guide: #e3e3e3;
+  --current: #f7f7f7;
+  --jump: #0000001a;
+  --selection: #e6e6e6;
   --selection-focus: #c8dffc;
   --search: #ffe4a3;
-  --hint: #dfebfb;
-  --console: #fbfcfe;
-  --stdout: #223047;
+  --hint: #e9e9e9;
+  --console: #fff;
+  --stdout: #27272a;
   --stderr: #b41e33;
   --diagnostic: #ac2939;
-  --warning: #885000;
+  --warning: #a34700;
   --echo: #067144;
-  --send-disabled: #e5eaf1;
-  --disabled-text: #647085;
-  --hover: #e3e9f1;
-  --warm: #ffedcf;
+  --eof: #5e5e61;
+  --send-disabled: #e9e9e9;
+  --disabled-text: #69696c;
+  --hover: #0000000a;
+  --warm: #f0b45a33;
+  --fill: #0000000d;
+  --fill-strong: #0000001c;
+}
+body {
+  font:
+    var(--text-ui)/1.45 Geist,
+    system-ui,
+    sans-serif;
+}
+:where(input, textarea)::placeholder {
+  color: var(--placeholder);
+}
+/* Geist is loaded in 400, 500 and 600. Heavier weights would be faked. */
+:where(h1, h2, h3, h4, strong, b, th, dt) {
+  font-weight: 600;
+}
+:where(h1, h2, h3) {
+  text-wrap: balance;
+}
+:where(p, li, dd) {
+  text-wrap: pretty;
+}
+.flag {
+  white-space: nowrap;
 }

@@ -135,7 +135,7 @@ section li { margin-bottom: .38rem; }
 .review > p { font-size: .93rem; color: var(--muted); margin-top: 1.15rem; }
 .review > p strong { color: var(--heading); }
 
-/* Keep words intact. Stack cells when the reading column gets narrow. */
+/* Keep words intact. Tables with long cells stack when the reading column gets narrow. */
 table { width: 100%; border-collapse: collapse; font-size: .93rem; overflow-wrap: normal; }
 td, th { text-align: left; padding: .7rem 1rem .7rem 0; vertical-align: top; border-bottom: 1px dotted var(--rule); }
 td:last-child, th:last-child { padding-right: 0; }
@@ -147,11 +147,11 @@ td:first-child { font-weight: bold; }
 }
 .cell-label { display: none; }
 @container (max-width: 42rem) {
-  table, tbody, tr, td { display: block; }
-  thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  tr { padding: 1rem 0; border-top: 1px dotted var(--rule); }
-  td { border: 0; padding: 0; overflow-wrap: anywhere; }
-  td + td { margin-top: .7rem; }
+  .long, .long :is(tbody, tr, td) { display: block; }
+  .long thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .long tr { padding: 1rem 0; border-top: 1px dotted var(--rule); }
+  .long td { border: 0; padding: 0; overflow-wrap: anywhere; }
+  .long td + td { margin-top: .7rem; }
   .cell-label { display: block; color: var(--heading); font: .92rem/1.65 monospace; }
 }
 @supports not (container-type: inline-size) {
@@ -193,7 +193,7 @@ td:first-child { font-weight: bold; }
 /* Knowledge map */
 .finder { margin: 0 0 1.6rem; }
 .finder label { font: .93rem monospace; color: var(--muted); }
-.finder input, .compass select {
+.finder input {
   background: var(--paper);
   border: 1px solid var(--rule);
   border-radius: 4px;
@@ -219,8 +219,18 @@ td:first-child { font-weight: bold; }
 .subject, .trail { color: var(--muted); }
 .compass, .compass > div:not([hidden]), .choices { display:flex; flex-wrap:wrap; align-items:center; gap:.6rem; min-width:0; }
 .compass { justify-content:space-between; margin: .95rem 0 1.2rem; }
-.compass:empty, .compass:not(:has(a,select)) { display:none; }
-.compass select { padding: .32rem; max-width:min(25rem, 100%); }
+.compass:empty, .compass:not(:has(a,button)) { display:none; }
+/* The dropdown is shared with Workshop and uses its color names. */
+.compass {
+  --text: var(--ink);
+  --line: var(--rule);
+  --float: color-mix(in srgb, var(--ink) 7%, var(--paper));
+  --hover: color-mix(in srgb, var(--ink) 8%, transparent);
+  --fill: color-mix(in srgb, var(--ink) 12%, transparent);
+  --dropdown-fill: var(--hover);
+  --dropdown-fill-hover: var(--fill);
+  --shadow: #0006;
+}
 .choices { margin-top: .8rem; justify-content:end; }
 .area summary { color:var(--heading); padding:.45rem 0; }
 .area li { margin-bottom: .35rem; }

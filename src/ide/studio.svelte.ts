@@ -20,6 +20,7 @@ import {
   workshopAddress,
 } from "./session.js";
 import { attachDivider } from "./divider.js";
+import { attachBuildBar } from "./topbar.js";
 import type { startEditor } from "./editor/editor.js";
 import type { openWorkspaces } from "../../lab/workspaces.js";
 
@@ -111,7 +112,7 @@ export class Studio {
         track:
           (this.career
             ? this.career.name +
-              " · Step " +
+              ", step " +
               (this.career.steps.indexOf(this.route) + 1) +
               " of " +
               this.career.steps.length
@@ -168,13 +169,6 @@ export class Studio {
   canGoBack = $state(false);
   private readonly visits: ReturnType<typeof exerciseHistory>;
   readonly practice: Practice;
-  started = $derived.by(
-    () =>
-      !!this.practice.resume ||
-      !!this.visits.last ||
-      !!this.done.size ||
-      !!this.storage.notes.size,
-  );
   resume = $derived.by(
     () => this.practice.resume || this.visits.last || this.route,
   );
@@ -192,10 +186,13 @@ export class Studio {
         t.projects.some((p) => p.route === this.page.project),
       )!,
   );
-  browseTrack() {
-    const id = this.track.id;
-    this.follow(id);
-    this.open("projects", id);
+  // Which list of the split roadmap is showing, or a project to expand. Empty means the course itself.
+  roadmap = $state("");
+  browseProject() {
+    // An exercise opened from search may be outside the chosen path.
+    const chosen = this.catalog.paths.find((p) => p.id === this.pathId);
+    if (chosen && !chosen.steps.includes(this.route)) this.follow("");
+    this.open("projects", "project-" + this.page.project.slice(1, -1));
   }
   hasDiscussion = $state(false);
   hasProjects = $state(false);
@@ -256,7 +253,7 @@ export class Studio {
       return;
     this.visits.opened(this.route);
     this.practice.visit(this.page.thread);
-    if (this.practice.recent[0] !== this.route)
+    if (this.practice.recent[0]?.route !== this.route)
       this.practice.browse(this.page.thread);
   }
 
@@ -341,10 +338,10 @@ export class Studio {
   private syncConcepts() {
     const items = this.conceptList();
     const toggle = element("reading").querySelector("[data-concepts]");
-    if (!toggle) return;
     const open = items.filter((d) => d.open);
-    toggle.textContent =
-      open.length === items.length ? "Collapse all" : "Expand all";
+    if (toggle)
+      toggle.textContent =
+        open.length === items.length ? "Collapse all" : "Expand all";
     store.set(
       this.conceptKey(),
       open.map((d) => d.parentElement!.id),
@@ -399,9 +396,8 @@ export class Studio {
     attachDivider({
       small: matchMedia("(max-width: 820px)"),
       store,
-      refresh: () => editor.refresh(),
     });
-    new ResizeObserver(() => editor.refresh()).observe(editor.workspace);
+    if (this.layout === "split") attachBuildBar();
   }
 
   flush = () => {
@@ -513,7 +509,7 @@ export class Studio {
       this.switching = false;
       if (this.layout !== "split") this.browsed();
       this.activeBuffer();
-      document.title = label(page) + " · " + page.title + " | OSER Workshop";
+      document.title = page.title + " | OSER Workshop";
       await tick();
       if (ticket !== this.request) return false;
       this.decorate(element("reading"));
@@ -618,42 +614,33 @@ export class Studio {
     this.canGoBack = !!history.state?.site;
     if (view === "lesson" || view === "quiz") this.browsed();
     if (view === "discussion") this.hasDiscussion = true;
-    if (view === "projects") this.hasProjects = true;
+    if (view === "projects") {
+      this.hasProjects = true;
+      this.roadmap =
+        fragment === "foundation"
+          ? ""
+          : fragment === "language-practice"
+            ? "languages"
+            : fragment;
+    }
     const title: Record<string, string> = {
-      quiz: "Quiz · " + this.page.title,
+      quiz: "Quiz: " + this.page.title,
       review: "Daily review",
-      discussion: "Discussion · " + this.page.title,
+      discussion: "Discussion: " + this.page.title,
       projects: "Browse roadmap",
       overview: this.project.label,
     };
     document.title =
-      (title[view] ||
-        pages[dest]?.title ||
-        label(this.page) + " · " + this.page.title) + " | OSER Workshop";
+      (title[view] || pages[dest]?.title || this.page.title) +
+      " | OSER Workshop";
     void tick().then(() => {
       if (this.active !== dest) return;
       const root = element(screens[view]);
       if (view === "projects") {
-        if (innerWidth > 820) root.querySelector("input")?.focus();
-        const topic =
-          fragment &&
-          root.querySelector<HTMLDetailsElement>(
-            '[data-group="' + CSS.escape(fragment) + '"]',
-          );
-        if (topic) {
-          for (
-            let d: HTMLDetailsElement | null = topic;
-            d;
-            d = d.parentElement?.closest("details") ?? null
-          )
-            d.open = true;
-          const current = topic.querySelector<HTMLAnchorElement>(
-            'a[aria-current="page"]',
-          );
-          (current ?? topic).scrollIntoView({
-            block: current ? "center" : "start",
-          });
-        }
+        if (innerWidth > 820)
+          root
+            .querySelector<HTMLElement>(".find input")
+            ?.focus({ preventScroll: true });
         return;
       }
       if (view === "quiz" || view === "review") {
@@ -674,9 +661,6 @@ export class Studio {
         target?.scrollIntoView({ block: "start" });
       } else if (same || (pages[dest] && dest !== prior)) root.scrollTop = 0;
     });
-  }
-  toggle(view: string) {
-    this.open(!this.collapsed && this.active === view ? "lesson" : view);
   }
   map() {
     if (this.layout === "split") return this.open("projects");
@@ -760,19 +744,6 @@ export class Studio {
     const quiz = e.target.closest<HTMLElement>("[data-quiz]");
     if (quiz) return this.open("quiz", "q" + (Number(quiz.dataset.quiz) + 1));
     if (e.target.closest("[data-sample]")) return this.useInput();
-    if (
-      e.target instanceof HTMLDialogElement &&
-      e.target.classList.contains("labDialog")
-    ) {
-      const rect = e.target.getBoundingClientRect();
-      if (
-        e.clientX < rect.left ||
-        e.clientX > rect.right ||
-        e.clientY < rect.top ||
-        e.clientY > rect.bottom
-      )
-        e.target.close();
-    }
     const a = e.target.closest<HTMLAnchorElement>("a[href]");
     if (
       !a ||

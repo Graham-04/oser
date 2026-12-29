@@ -66,15 +66,17 @@ suites["command-suite"] = Object.entries(suites).map(([name, tests]) => {
     tests[name === "echo" || name === "wc" || name === "cat" ? 1 : 0];
   return {
     ...test,
-    name: name + " · " + test.name,
+    name: name + ": " + test.name,
     args: (name + " " + test.args).trim(),
   };
 });
 export function suite(route, checks = []) {
-  const unix = route.startsWith("/unix/") ? suites[route.split("/")[2]] : null;
-  if (!checks.length) return unix || [];
+  const slug = route.split("/")[2];
+  const unix =
+    route.startsWith("/unix/") && Object.hasOwn(suites, slug) ? suites[slug] : [];
+  if (!checks.length) return unix;
   return [
-    ...(unix || []),
+    ...unix,
     ...checks.map(({ name, stdin, stdout }) => sample(name, stdin, stdout)),
   ];
 }

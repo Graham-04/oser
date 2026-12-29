@@ -1,9 +1,10 @@
-<main id="workspace">
+<main id="workspace" class="closed">
     <button id="shade" aria-label="Close sidebar"></button>
     <aside id="sidebar" aria-label="Workspace">
       <section id="filesPane" aria-label="Files">
         <div class="bar">
-          <h2><svg><use href="#i-files"/></svg>Files</h2>
+          <button id="hideFiles" aria-controls="sidebar" title="Hide files" aria-label="Hide files"><svg viewBox="0 0 24 24"><use href="#i-panel"/><path d="m17 9-3 3 3 3"/></svg></button>
+          <h2>Files</h2>
           <fieldset id="fileActions" class="actions" aria-label="File actions">
             <button id="addFile" title="New file" aria-label="New file"><svg><use href="#i-new"/></svg></button>
             <button id="addFolder" title="New folder" aria-label="New folder"><svg><use href="#i-folder"/></svg></button>
@@ -17,7 +18,7 @@
       <div id="filesSplit" class="split" role="separator" aria-label="Resize file explorer" tabindex="0"></div>
       <section id="examples" aria-label="Examples">
         <div class="bar">
-          <button id="exampleToggle" aria-expanded="false"><svg><use href="#i-book"/></svg> Examples</button>
+          <button id="exampleToggle" aria-controls="catalog" aria-expanded="false">Examples<svg aria-hidden="true"><use href="#i-chevron"/></svg></button>
           <button id="filterButton" title="Find an example" aria-label="Find an example"><svg><use href="#i-search"/></svg></button>
         </div>
         <input id="filter" type="search" placeholder="Find an example…" aria-label="Filter examples" hidden>
@@ -29,18 +30,31 @@
     <div id="work">
       <section id="source" aria-label="Editor">
         <div class="bar toolbar">
-          <button id="toggle" aria-label="Toggle sidebar" title="Toggle sidebar"><svg><use href="#i-panel"/></svg></button>
+          <button id="toggle" aria-controls="sidebar" title="Show files" aria-label="Show files"><svg><use href="#i-files"/></svg><span>Files</span></button>
           <div class="fileBar">
             <div id="tabs"></div>
-            <button id="commands" title="Command palette" aria-label="Command palette" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#i-keyboard"/></svg></button><span id="toolSlot"></span>
           </div>
-          <span id="langSlot"></span>
+          <div id="fileStatus">
+            <span id="target" hidden></span>
+            <span id="toolchain" hidden></span>
+            <span id="checks" hidden></span>
+            <span id="documentState"></span>
+            <span id="vimMode" role="status" hidden></span>
+            <span id="position"></span>
+          </div>
+          <div class="actions" id="editorTools">
+            <button id="find" title="Find (Ctrl+F)" aria-label="Find in file"><svg><use href="#i-search"/></svg></button>
+            <button id="copy" title="Copy file contents" aria-label="Copy source"><svg><use href="#i-copy"/></svg></button>
+          </div>
+          <span id="toolSlot"></span>
+          <div id="buildBar">
           <button id="check" title="Check without running" aria-label="Check" disabled>
-            <svg viewBox="0 0 24 24"><path d="M4 12l5 5L20 6" stroke-width="2.3"/></svg><span>Check</span>
+            <svg viewBox="0 0 24 24"><path class="tick" d="M4 12l5 5L20 6"/><path class="cross" d="M6 6l12 12M18 6 6 18"/><path class="alert" d="M12 4v10M12 19v.01"/><path class="spin" d="M20 12a8 8 0 1 1-8-8"/></svg><span>Check</span>
           </button>
+          <span id="langSlot"></span>
           <div id="runSlot">
             <button id="run" title="Compile and run (Ctrl+Enter)" disabled>
-              <span class="play"><svg><use href="#i-play"/></svg><span id="runLabel">Run</span><kbd>Ctrl ↵</kbd></span>
+              <span class="play"><svg><use href="#i-play"/></svg><span id="runLabel">Run</span></span>
               <span class="stop"><svg><use href="#i-stop"/></svg><span id="stopLabel">Stop</span></span>
             </button>
             <div id="runLoad">
@@ -49,28 +63,26 @@
             </div>
             <button type="button" id="signalToggle" title="Send signal" aria-label="Send signal" aria-controls="signalMenu" aria-expanded="false" hidden><svg><use href="#i-chevron"/></svg></button>
           </div>
+          </div>
         </div>
         <div id="manBar" hidden>
           <div class="refHistory">
-            <button type="button" id="refBack" aria-label="Previous article">←</button>
-            <button type="button" id="refForward" aria-label="Next article">→</button>
+            <button type="button" id="refBack" title="Back" aria-label="Previous article"><svg viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></svg></button>
+            <button type="button" id="refForward" title="Forward" aria-label="Next article"><svg viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></svg></button>
           </div>
           <div class="refSwitch" role="group" aria-label="Documentation collection">
-            <button type="button" id="refLibrary" title="Library reference"></button>
-            <button type="button" id="refLinux" title="Linux manual pages">Man pages</button>
+            <button type="button" id="refLibrary"></button>
+            <button type="button" id="refLinux">Man pages</button>
           </div>
-          <button type="button" id="refContents" aria-expanded="true" aria-controls="langref" hidden>Contents</button>
           <div id="refSearch">
-            <button type="button" id="refHome" title="Reference home" aria-label="Reference home"><svg aria-hidden="true"><use href="#i-home"/></svg></button>
-            <div class="refField">
-              <svg aria-hidden="true"><use href="#i-search"/></svg>
-              <input id="refQuery" type="search" role="combobox" aria-controls="refResults" aria-autocomplete="list" aria-expanded="false" aria-label="Jump to function" placeholder="Jump to function…" autocomplete="off" spellcheck="false">
-              <div id="refResults" role="listbox" aria-label="Reference results" hidden></div>
-            </div>
+            <svg aria-hidden="true"><use href="#i-search"/></svg>
+            <input id="refQuery" type="search" role="combobox" aria-controls="refResults" aria-autocomplete="list" aria-expanded="false" aria-label="Search the reference" placeholder="Search" autocomplete="off" spellcheck="false">
+            <div id="refResults" role="listbox" aria-label="Reference results" hidden></div>
           </div>
-          <select id="refVariants" aria-label="Related overloads" hidden></select>
+          <span id="refVariants" hidden></span>
           <span id="manContext"></span>
           <a id="refOnline" class="referenceLink" target="_blank" rel="noopener noreferrer" hidden>Original page</a>
+          <button type="button" id="refContents" aria-expanded="true" aria-controls="langref" hidden>Contents</button>
           <button type="button" id="manSource">Source</button>
         </div>
         <div id="editor">
@@ -85,17 +97,12 @@
             <button id="replaceOne" aria-label="Replace one" title="Replace current match (Enter)"><span class="verb">Replace</span> one</button>
             <button id="replaceAll" aria-label="Replace all" title="Replace all matches"><span class="verb">Replace</span> all</button>
           </div>
-          <div id="codeMap" role="scrollbar" aria-label="Code overview" aria-controls="codeViewport"
+          <div id="scrollTrack" role="scrollbar" aria-label="Scroll code" aria-controls="codeViewport"
                aria-orientation="vertical" aria-valuenow="0" tabindex="0" hidden>
-            <canvas aria-hidden="true"></canvas>
-            <div id="mapThumb"></div>
+            <div id="scrollThumb"></div>
             <canvas aria-hidden="true"></canvas>
           </div>
-          <div class="actions" id="editorTools">
-            <button id="find" title="Find (Ctrl+F)" aria-label="Find in file"><svg><use href="#i-search"/></svg></button>
-            <button id="copy" title="Copy file contents" aria-label="Copy source"><svg><use href="#i-copy"/></svg></button>
-          </div>
-          <button id="showIO" aria-controls="io" title="Show bottom panels" aria-label="Show bottom panels"><svg><use href="#i-collapse"/></svg></button>
+          <button id="showIO" aria-controls="io" title="Show bottom panel" aria-label="Show bottom panel"><svg><use href="#i-collapse"/></svg></button>
         </div>
       </section>
       <div id="editorSplit" class="split" role="separator" aria-label="Resize editor" tabindex="0"></div>
@@ -104,71 +111,49 @@
           <div class="bar">
             <div id="consoleTabs" role="tablist" aria-label="Console">
               <button id="buildTab" role="tab" aria-label="Build" aria-selected="true" aria-controls="build" aria-describedby="buildStatus">
-                <svg><use href="#i-build"/></svg><span class="tabLabel">Build</span>
+                <svg aria-hidden="true"><use href="#i-hammer"/></svg><span class="tabLabel">Build</span>
                 <span id="buildStatus" class="consoleStatus" role="status">Ready</span>
               </button>
               <button id="outputTab" role="tab" aria-label="Output" aria-selected="false" aria-controls="output" aria-describedby="status" tabindex="-1">
-                <svg><use href="#i-terminal"/></svg><span class="tabLabel">Output</span>
+                <svg aria-hidden="true"><use href="#i-terminal"/></svg><span class="tabLabel">Output</span>
                 <span id="status" class="consoleStatus" role="status">Ready</span>
-              </button><button id="testsTab" role="tab" aria-label="Tests" aria-selected="false" aria-controls="tests" tabindex="-1">Tests</button>
+              </button><button id="testsTab" role="tab" aria-label="Tests" aria-selected="false" aria-controls="tests" tabindex="-1"><svg aria-hidden="true"><use href="#i-test"/></svg><span class="tabLabel">Tests</span></button>
             </div>
+            <div id="metrics" class="metrics" aria-label="Build and run timings"></div>
             <div class="actions">
               <button id="copyOutput" title="Copy build log" aria-label="Copy build log"><svg><use href="#i-copy"/></svg></button>
               <button id="clear" title="Clear build log" aria-label="Clear build log"><svg><use href="#i-trash"/></svg></button>
             </div>
+            <button id="hideIO" aria-controls="io" title="Hide bottom panel" aria-label="Hide bottom panel"><svg><use href="#i-collapse"/></svg></button>
           </div>
           <pre id="build" role="tabpanel" tabindex="0" aria-labelledby="buildTab"></pre>
           <pre id="output" role="tabpanel" tabindex="0" aria-labelledby="outputTab" hidden></pre>
-          <span id="testSlot"></span><div id="metrics" class="metrics" aria-label="Build and run timings"></div>
+          <span id="testSlot"></span>
         </section>
-        <div id="ioSplit" class="split vertical" role="separator" aria-orientation="vertical" aria-label="Resize output" tabindex="0"></div>
-        <section class="input" aria-label="Program arguments and standard input">
-          <div class="bar">
-            <div id="inputTabs" role="tablist" aria-label="Program input">
-              <button id="argsTab" role="tab" aria-selected="false" aria-controls="argsPanel" tabindex="-1">
-                <svg aria-hidden="true"><use href="#i-args"/></svg>Arguments
-              </button>
-              <button id="stdinTab" role="tab" aria-selected="true" aria-controls="stdinPanel">
-                <svg aria-hidden="true"><use href="#i-keyboard"/></svg>Standard input
-              </button>
-            </div>
-            <div class="actions">
-              <button id="clearArgs" title="Clear arguments" aria-label="Clear arguments" hidden><svg><use href="#i-trash"/></svg></button>
-              <button id="clearInput" title="Clear input" aria-label="Clear input"><svg><use href="#i-trash"/></svg></button>
-              <button id="hideIO" aria-controls="io" title="Hide bottom panels" aria-label="Hide bottom panels"><svg><use href="#i-collapse"/></svg></button>
-            </div>
-          </div>
-          <div id="argsPanel" role="tabpanel" aria-labelledby="argsTab" hidden>
-            <textarea id="programArgs" rows="2" autocomplete="off" autocapitalize="off" spellcheck="false"
-              placeholder='--count 4 "hello world"' aria-labelledby="argsTab" aria-describedby="argsError"></textarea>
+        <section class="input" aria-label="Program input">
+          <div class="field">
+            <label for="programArgs">Arguments</label>
+            <textarea id="programArgs" rows="1" autocomplete="off" autocapitalize="off" spellcheck="false"
+              placeholder='--count 4 "hello world"' aria-describedby="argsError"></textarea>
+            <button id="clearArgs" title="Clear arguments" aria-label="Clear arguments"><svg><use href="#i-close"/></svg></button>
             <span id="argsError" role="alert" hidden></span>
           </div>
-          <div id="stdinPanel" role="tabpanel" aria-labelledby="stdinTab">
-            <form id="inputForm">
-              <div id="inputEditor">
-                <textarea id="stdin" aria-labelledby="stdinTab" spellcheck="false" autocapitalize="off" autocorrect="off" aria-describedby="inputHint" placeholder="Type input here…"></textarea>
-                <div id="inputLinks"></div>
-              </div>
-              <div class="inputActions">
-                <span id="inputHint">Shift+Enter for a new line</span>
-                <button type="button" id="eof" title="Close standard input" aria-label="Close standard input (EOF)" disabled>EOF</button>
-                <button type="submit" id="send" disabled>Send<svg><use href="#i-enter"/></svg></button>
-              </div>
-            </form>
-          </div>
+          <form id="inputForm" class="field">
+            <label for="stdin">Standard input</label>
+            <div id="inputEditor">
+              <textarea id="stdin" rows="1" spellcheck="false" autocapitalize="off" autocorrect="off" aria-describedby="inputHint" placeholder="Text for the program to read" title="Shift+Enter for a new line"></textarea>
+              <div id="inputLinks"></div>
+            </div>
+            <button type="button" id="clearInput" title="Clear input" aria-label="Clear input"><svg><use href="#i-close"/></svg></button>
+            <div class="inputActions">
+              <span id="inputHint"></span>
+              <button type="button" id="eof" title="Close standard input" aria-label="Close standard input (EOF)" disabled>EOF</button>
+              <button type="submit" id="send" disabled>Send<svg><use href="#i-enter"/></svg></button>
+            </div>
+          </form>
         </section>
       </div>
     </div>
-    <footer>
-      <button id="referenceButton" title="Search the offline library reference" aria-label="Library reference"><svg><use href="#i-book"/></svg><span>Reference</span></button>
-      <button id="info" title="About playground" aria-label="About playground" aria-haspopup="dialog"><svg aria-hidden="true"><use href="#i-help"/></svg></button>
-      <span id="target"></span>
-      <span id="toolchain"></span>
-      <span id="checks"></span>
-      <span id="documentState"></span>
-      <span id="vimMode" role="status" hidden></span>
-      <span id="position"></span>
-    </footer>
   </main>
   <div id="menu" hidden></div>
   <div id="signalMenu" role="group" aria-label="Program signals" hidden></div>
@@ -181,56 +166,72 @@
       <div id="signatureDocs"></div>
     </div>
   </div>
-  <dialog id="settings" aria-labelledby="settingsTitle">
+  <dialog id="settings" aria-label="Settings">
     <form method="dialog" id="settingsForm" autocomplete="off">
-      <header>
-        <h2 id="settingsTitle"><svg aria-hidden="true"><use href="#i-settings"/></svg>Editor settings</h2>
-        <button aria-label="Close settings" title="Close"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
-      </header>
-      <div class="choice">
-        <span id="bindingsLabel">Editing mode</span>
-        <div class="segments" role="radiogroup" aria-labelledby="bindingsLabel">
-          <label><input type="radio" name="bindings" value="standard" checked><span>Standard</span></label>
-          <label><input type="radio" name="bindings" value="vim"><span>Vim</span></label>
+      <div class="setTop">
+        <div role="tablist" aria-label="Settings">
+          <button type="button" role="tab" id="editorTab" aria-controls="editorSet" aria-selected="true">Editor</button>
+          <button type="button" role="tab" id="keysTab" aria-controls="keysSet" aria-selected="false" tabindex="-1">Shortcuts</button>
         </div>
-        <button type="button" id="copyKeys">Copy from Vim</button>
-        <button type="button" id="resetKeys">Reset mode</button>
+        <button type="button" class="close" id="closeSettings" aria-label="Close settings" title="Close"><svg aria-hidden="true"><use href="#i-close"/></svg></button>
       </div>
-      <div id="vimOptions" hidden>
-        <label><span data-option="leader">Leader</span> <select id="leader"><option value="\">\</option><option value=" ">Space</option><option value=",">,</option><option value="custom">Custom</option></select></label>
-        <input type="text" id="leaderKey" maxlength="1" aria-label="Custom Vim leader" hidden>
-        <label><span data-option="timeout">Timeout</span> <input id="leaderTime" type="number" min="250" step="50" max="5000">ms</label>
-        <label><input id="leaderHelp" type="checkbox"><span data-option="hints">Leader hints</span></label>
-        <label><input id="sharedKeys" type="checkbox"><span data-option="shared">Standard shortcuts</span></label>
-      </div>
-      <div id="completionOptions" role="group" aria-label="Autocomplete">
-        <b>Autocomplete</b>
-        <label><input type="checkbox" name="snippets"><span>Show snippets</span></label>
-        <label title="Preview with Tab or Shift+Tab and accept with Enter. When off, Tab also accepts."><input type="checkbox" name="cycle"><span>Tab cycles suggestions</span></label>
-      </div>
-      <div id="inlayOptions" role="group" aria-labelledby="inlayLabel">
-        <b id="inlayLabel">Inlay hints</b>
-        <div>
-          <label id="inlayToggle"><input type="checkbox" name="enabled"><span>Show inlay hints</span></label>
-          <label><input type="checkbox" name="types"><span>Inferred variable types</span></label>
-          <label><input type="checkbox" name="parameters"><span>Function parameter names</span></label>
-          <label title="Show field names for positional values in C and C++, and field types in Zig."><input type="checkbox" name="fields"><span>Struct initializer fields</span></label>
-          <label><input type="checkbox" name="hideRedundant"><span>Hide redundant parameter names</span></label>
-          <label><input type="checkbox" name="hideSingle"><span>Hide single-argument hints</span></label>
+      <div class="setBody" id="editorSet" role="tabpanel" aria-labelledby="editorTab">
+        <h3>Keyboard</h3>
+        <div class="setGroup">
+          <div class="setRow">
+            <span id="bindingsLabel">Mode</span>
+            <div class="modes" role="radiogroup" aria-label="Keyboard mode">
+              <label><input type="radio" name="bindings" value="standard" checked><span>Standard</span></label>
+              <label><input type="radio" name="bindings" value="vim"><span>Vim</span></label>
+            </div>
+          </div>
+          <div id="vimSet" hidden>
+            <div class="setRow">
+              <span>Leader key</span>
+              <div>
+                <input type="text" id="leaderKey" maxlength="1" aria-label="Custom leader key" hidden>
+                <span id="leader"></span>
+              </div>
+            </div>
+            <label class="setRow"><span>Leader timeout in milliseconds</span><input id="leaderTime" type="number" min="250" step="50" max="5000"></label>
+            <label class="setRow"><span>Show leader hints</span><input id="leaderHelp" type="checkbox" role="switch"></label>
+            <label class="setRow"><span>Keep standard shortcuts</span><input id="sharedKeys" type="checkbox" role="switch"></label>
+          </div>
+        </div>
+        <div id="completionSet" role="group" aria-labelledby="completionLabel">
+          <h3 id="completionLabel">Autocomplete</h3>
+          <div class="setGroup">
+            <label class="setRow"><span>Suggest snippets</span><input type="checkbox" role="switch" name="snippets"></label>
+            <label class="setRow"><span>Tab cycles through suggestions<small>When off, Tab accepts the suggestion</small></span><input type="checkbox" role="switch" name="cycle"></label>
+          </div>
+        </div>
+        <div id="inlaySet" role="group" aria-labelledby="inlayLabel">
+          <h3 id="inlayLabel">Inlay hints</h3>
+          <div class="setGroup">
+            <label class="setRow" id="inlayToggle"><span>Show inlay hints</span><input type="checkbox" role="switch" name="enabled"></label>
+            <label class="setRow"><span>Variable types</span><input type="checkbox" role="switch" name="types"></label>
+            <label class="setRow"><span>Struct fields<small>Field names in C and C++, field types in Zig</small></span><input type="checkbox" role="switch" name="fields"></label>
+            <label class="setRow"><span>Parameter names</span><input type="checkbox" role="switch" name="parameters"></label>
+            <label class="setRow sub"><span>Hide when redundant</span><input type="checkbox" role="switch" name="hideRedundant" aria-label="Hide redundant parameter names"></label>
+            <label class="setRow sub"><span>Hide for single arguments</span><input type="checkbox" role="switch" name="hideSingle" aria-label="Hide parameter names for single arguments"></label>
+          </div>
         </div>
       </div>
-      <div class="shortcutTools">
-        <input type="search" id="keySearch" aria-label="Search shortcuts" placeholder="Search actions or keys…" spellcheck="false">
-        <button type="button" id="lookupKey">Press keys to find</button>
-        <select id="keyFilter" aria-label="Filter shortcuts">
-          <option>All</option><option>Customizable</option><option>Protected</option>
-          <option>Modified</option><option>No shortcut</option><option>Conflicts</option>
-        </select>
-      </div>
-      <div id="shortcuts"></div>
-      <div class="settingsBottom">
-        <span id="settingsNote" role="status"></span>
-        <button type="button" id="doneKeys" class="done">Done</button>
+      <div class="setPane" id="keysSet" role="tabpanel" aria-labelledby="keysTab" hidden>
+        <div class="keyFind">
+          <div class="field">
+            <svg aria-hidden="true"><use href="#i-search"/></svg>
+            <input type="search" id="keySearch" aria-label="Search shortcuts" placeholder="Search shortcuts" spellcheck="false">
+            <button type="button" id="lookupKey" title="Find by pressing keys" aria-label="Find by pressing keys"><svg aria-hidden="true"><use href="#i-keyboard"/></svg></button>
+          </div>
+          <span id="keyFilter"></span>
+        </div>
+        <div class="setBody keys" id="keyList"></div>
+        <div class="setFoot">
+          <span id="settingsNote" role="status"></span>
+          <button type="button" id="copyKeys">Copy from Vim</button>
+          <button type="button" id="resetKeys">Reset</button>
+        </div>
       </div>
     </form>
   </dialog>
@@ -244,78 +245,77 @@
     </div>
   </dialog>
   <dialog id="picker" aria-labelledby="pickerTitle">
-    <header><h2 id="pickerTitle"></h2>
-      <select id="severity" aria-label="Severity" hidden><option>All</option><option>Errors</option><option>Warnings</option></select>
-      <button id="closePicker" aria-label="Close"><svg><use href="#i-close"/></svg></button>
-    </header>
-    <input type="search" id="pickerQuery" role="combobox" aria-controls="pickerList" aria-expanded="true" aria-autocomplete="list" aria-label="Filter results" autocomplete="off" spellcheck="false">
+    <header id="pickerHead"><h2 id="pickerTitle"></h2><span id="severity"></span></header>
+    <label id="pickerSearch"><svg aria-hidden="true"><use href="#i-search"/></svg><input type="text" id="pickerQuery" role="combobox" aria-controls="pickerList" aria-expanded="true" aria-autocomplete="list" aria-label="Filter results" autocomplete="off" spellcheck="false"></label>
     <div id="pickerList" role="listbox" aria-labelledby="pickerTitle"></div>
-    <div id="pickerHelp"></div>
   </dialog>
   <div id="sequence" role="status" hidden></div>
   <dialog id="prompt" aria-labelledby="promptTitle" aria-describedby="promptText">
     <form id="dialogForm">
       <h2 id="promptTitle"></h2>
       <p id="promptText"></p>
-      <input id="path" autocomplete="off" spellcheck="false" aria-label="Path">
       <p id="error" role="alert"></p>
-      <div class="actions"><button type="button" id="cancel">Cancel</button><button id="confirm">Create</button></div>
+      <div class="actions"><button type="button" id="cancel">Cancel</button><button id="confirm" class="destructive">Delete</button></div>
     </form>
   </dialog>
 
   <dialog id="about" aria-labelledby="aboutTitle">
     <form method="dialog">
-      <h2 id="aboutTitle">Wasm Playground</h2>
-      <button type="button" id="showNotices" aria-controls="thirdParty">Notices</button>
-      <button title="Close" aria-label="Close"><svg><use href="#i-close"/></svg></button>
+      <h2 id="aboutTitle">Help</h2>
+      <button class="close" title="Close" aria-label="Close"><svg><use href="#i-close"/></svg></button>
     </form>
     <div class="aboutBody">
-      <div class="aboutHelp">
-        <p>Write and run C, C++, Zig or Rust in your browser. The compiler and editor tools run locally.</p>
-
-        <h3>Check and run</h3>
-        <p>Choose an example or edit the main file. The editor checks your code when you pause typing. Use <b>Check</b> to see a report without running your code, or <b>Run</b> to compile and start the program.</p>
-        <p><b>Check</b> and <b>Run</b> format the main file or the open example first. Automatic checks leave your text alone. Choose <b>Format source</b> in the command palette to format C, C++ or Zig on demand.</p>
-        <p><b>Build</b> shows compiler messages. <b>Output</b> shows program output and runtime warnings. Click an underlined location such as <code>main.c:4:9</code> to jump to line 4, column 9.</p>
-        <p>Scroll sideways to read long lines in <b>Output</b>. The purple <b>EOF</b> marker appears just after the last character, or on the next line if your program ends with a newline (<code>\n</code>). Copy leaves the marker out.</p>
-
-        <h3>Arguments and input</h3>
-        <p>Set <b>Arguments</b> before running. For example, <code>--count 4 "hello world"</code> passes three arguments. Quotes keep the last two words together.</p>
-        <p>In <b>Standard input</b>, type before or during a run. Press <code>Shift+Enter</code> for a new line. While the program runs, press <code>Enter</code> or choose <b>Send</b> to submit the whole draft. Choose <b>EOF</b> to close the input stream.</p>
-        <p>If a prompt is missing, flush the output in your program. In C, use <code>fflush(stdout)</code>.</p>
-
-        <h3>Files and drafts</h3>
-        <p>Each exercise has its own files, shared across languages. Each example has its own temporary files.</p>
-        <p>Use Ctrl+S, Cmd+S or :w to save in the workspace. To export a file use Download. Guest work stays in this browser. Sign in to sync your code, files, notes and progress across devices.</p>
-        <p>Choose an example to open it in a temporary tab. Run and Check use the example until you return to main. Example edits stay in this tab only.</p>
-        <p>Add files under <b>Files</b> or drag them onto the workspace. In Zig, use <code>@import("math.zig")</code> or <code>@embedFile("data.bin")</code>. In C and C++, use <code>#include "math.h"</code>. Extra source files are never compiled separately.</p>
-
-        <h3>Editor and shortcuts</h3>
-        <p>Hover over a name for its type. By default, <code>Ctrl+Space</code> shows completions, <code>F12</code> opens a definition and <code>Alt+Left</code> takes you back. Use the keyboard button to search the command palette.</p>
-        <p>Type <code>switch</code> or <code>for</code> inside a function and choose a <b>Snippet</b>. In Standard, accept with <code>Tab</code> or <code>Enter</code>. In Vim Insert mode, preview with <code>Tab</code> or <code>Shift+Tab</code> and accept with <code>Enter</code>. Type over the selected field, then move between fields with <code>Tab</code> and <code>Shift+Tab</code>. Press <code>Esc</code> to finish.</p>
-        <p>In <b>Editor settings → Autocomplete</b>, choose whether to show snippets and whether Tab cycles suggestions. Each mode remembers its own choices.</p>
-        <p>Open <b>Editor settings</b> with the gear to choose <b>Standard</b> or <b>Vim</b>. Search by action or choose <b>Press keys to find</b> to look up a shortcut. Select an editable shortcut to change it or use <b>+</b> to add one. An orange star marks a change from the default.</p>
-
-        <h3>Zig reference</h3>
-        <p>Hover over a name or press <b>K</b> in Vim Normal mode. In <b>Resolved type</b>, click any part of a path. In <code>std.Io.File.Writer</code>, choose <code>File</code> for the <code>std.Io.File</code> documentation. Project names jump to their definitions. <b>Alt+Left</b> takes you back.</p>
-        <p><code>type std.Io.Writer</code> names the type itself. A pointer to a writer shows <code>*std.Io.Writer</code>. Inlay hints keep the short names.</p>
-        <p>Open <b>Reference</b> for the Zig language manual. Select a heading in <b>Contents</b>, use Find or navigate the rendered page with Vim. Both references work offline after the playground loads.</p>
-        <p>Choose <b>Zig std</b> to search for a name like <code>ArrayList.append</code>. Choose <b>Source</b> to see its implementation. The library covers all Zig targets, so some entries require a different platform.</p>
-
-        <h3>C and C++ reference</h3>
-        <p>Hover over a header in a <code>#include</code> line or press <b>Ctrl+I</b> (<b>K</b> in Vim). Try <code>&lt;stdio.h&gt;</code> for the C reference and <code>stdio(3)</code>, or <code>&lt;vector&gt;</code> for the C++ synopsis. Choose <b>Go to definition</b> to read the header itself.</p>
-        <p>Use the language menu to choose a standard. The <b>Supports</b> example lists available headers and functions. Open <b>Reference</b> to search the library or Linux <b>Man pages</b>. Choose <b>Home</b> beside <b>Jump to function</b>, then select a letter to jump to that section. The C++ index has separate rows for <code>std::</code> and global names.</p>
-        <p>Switch between the standard and <b>Man pages</b> to look up the same function when both collections cover it. Click an underlined number to jump between a declaration and its description. Press <b>Enter</b> to follow the highlighted link. Declarations from other editions appear separately.</p>
-        <p>Choose <b>Contents</b> to jump to a section, or use Find or Vim search within the article. Follow links such as <code>write(2)</code> to other manuals. Press <b>Alt+Left</b> to return to your previous position.</p>
-        <p>Both collections work offline once the playground loads. Some Linux functions work differently in the playground’s WASI runtime or are unavailable here.</p>
-
-        <h3>Runtime and limits</h3>
-        <p>Zig uses Debug mode. C and C++ use Clang with checks for undefined behavior. All three languages use AddressSanitizer to catch memory errors. The <b>Output</b> bar shows the memory limit shared by all threads.</p>
-        <p>The footer shows whether threads are available. In single-threaded mode, programs receive EOF immediately. For local use, start the playground with <code>python serve.py</code> to enable threads and interactive input.</p>
-        <p>Programs have no time limit. <b>Stop</b> cancels compilation. During a threaded run, <b>Interrupt</b> sends <code>SIGINT</code>. If the program won’t stop, <b>Force kill</b> ends the run and discards file changes from that run.</p>
+      <div id="helpTabs" role="tablist" aria-label="Help topics" aria-orientation="vertical">
+        <button type="button" role="tab" id="help-run-tab" aria-controls="help-run" aria-selected="true">Run</button>
+        <button type="button" role="tab" id="help-input-tab" aria-controls="help-input" aria-selected="false" tabindex="-1">Input</button>
+        <button type="button" role="tab" id="help-files-tab" aria-controls="help-files" aria-selected="false" tabindex="-1">Files</button>
+        <button type="button" role="tab" id="help-editor-tab" aria-controls="help-editor" aria-selected="false" tabindex="-1">Editor</button>
+        <button type="button" role="tab" id="help-reference-tab" aria-controls="help-reference" aria-selected="false" tabindex="-1">Reference</button>
+        <button type="button" role="tab" id="help-limits-tab" aria-controls="help-limits" aria-selected="false" tabindex="-1">Limits</button>
+        <button type="button" role="tab" id="help-notices-tab" aria-controls="thirdParty" aria-selected="false" tabindex="-1">Notices</button>
       </div>
-    <section id="thirdParty" tabindex="-1" aria-labelledby="thirdPartyTitle">
-      <h3 id="thirdPartyTitle">Third-party notices</h3>
+      <div class="helpList" id="help-run" role="tabpanel" tabindex="0" aria-labelledby="help-run-tab"><dl>
+        <div><dt>Check</dt><dd>Shows problems without running. Your code is also checked when you pause typing.</dd></div>
+        <div><dt>Run</dt><dd>Formats, compiles and starts the program.</dd></div>
+        <div><dt>Build</dt><dd>Compiler messages. Click a location such as <code>main.c:4:9</code> to jump to it.</dd></div>
+        <div><dt>Output</dt><dd>Program output and runtime warnings. The <b>EOF</b> marker shows where output ends.</dd></div>
+        <div><dt>Stop</dt><dd>Cancels a build. During a run, <b>Interrupt</b> sends <code>SIGINT</code>. <b>Force kill</b> ends the run and discards its file changes.</dd></div>
+      </dl></div>
+      <div class="helpList" id="help-input" role="tabpanel" tabindex="0" aria-labelledby="help-input-tab" hidden><dl>
+        <div><dt>Arguments</dt><dd>Set these before running. Use quotes to keep words together, as in <code>"hello world"</code>.</dd></div>
+        <div><dt>Standard input</dt><dd>Type before or during a run. <kbd>Enter</kbd> sends it and <kbd>Shift+Enter</kbd> adds a line.</dd></div>
+        <div><dt>EOF</dt><dd>Closes the input stream.</dd></div>
+        <div><dt>Missing prompt</dt><dd>Flush the output in your program. In C, use <code>fflush(stdout)</code>.</dd></div>
+      </dl></div>
+      <div class="helpList" id="help-files" role="tabpanel" tabindex="0" aria-labelledby="help-files-tab" hidden><dl>
+        <div><dt>Exercises</dt><dd>Each one has its own files, shared across languages.</dd></div>
+        <div><dt>Examples</dt><dd>Open in a temporary tab. Edits stay in that tab.</dd></div>
+        <div><dt>Save</dt><dd>Press <kbd>Ctrl+S</kbd> or <kbd>Cmd+S</kbd>, or use <code>:w</code> in Vim. Use Download to export a file.</dd></div>
+        <div><dt>Sync</dt><dd>Guest work stays in this browser. Sign in to sync across devices.</dd></div>
+        <div><dt>Add files</dt><dd>Use the Files panel or drag them in. Load them with <code>#include "math.h"</code> in C and C++, or <code>@import("math.zig")</code> in Zig. Extra source files are not compiled separately.</dd></div>
+      </dl></div>
+      <div class="helpList" id="help-editor" role="tabpanel" tabindex="0" aria-labelledby="help-editor-tab" hidden><dl>
+        <div><dt>Completions</dt><dd><kbd>Ctrl+Space</kbd></dd></div>
+        <div><dt>Definition</dt><dd><kbd>F12</kbd> opens it and <kbd>Alt+Left</kbd> goes back.</dd></div>
+        <div><dt>Types</dt><dd>Hover over a name, or press <kbd>K</kbd> in Vim.</dd></div>
+        <div><dt>Snippets</dt><dd>Type <code>for</code> or <code>switch</code> and pick a snippet. <kbd>Tab</kbd> moves between fields and <kbd>Esc</kbd> finishes.</dd></div>
+        <div><dt>Settings</dt><dd>Use the gear to turn on Vim or change shortcuts.</dd></div>
+      </dl></div>
+      <div class="helpList" id="help-reference" role="tabpanel" tabindex="0" aria-labelledby="help-reference-tab" hidden><dl>
+        <div><dt>Open</dt><dd>Choose <b>Library reference</b> from the gear menu. It works offline once loaded.</dd></div>
+        <div><dt>C and C++</dt><dd>Search the library for your chosen standard, or switch to Linux <b>Man pages</b>.</dd></div>
+        <div><dt>Zig</dt><dd>Read the language manual, or choose <b>Zig std</b> to search the library. <b>Source</b> shows the implementation.</dd></div>
+        <div><dt>Headers</dt><dd>Hover over an <code>#include</code> line for its documentation.</dd></div>
+        <div><dt>Go back</dt><dd><kbd>Alt+Left</kbd> returns to your last position.</dd></div>
+      </dl></div>
+      <div class="helpList" id="help-limits" role="tabpanel" tabindex="0" aria-labelledby="help-limits-tab" hidden><dl>
+        <div><dt>Time</dt><dd>Programs have no time limit.</dd></div>
+        <div><dt>Memory</dt><dd>The limit is shown in the Output bar and shared by all threads.</dd></div>
+        <div><dt>Checks</dt><dd>C, C++ and Zig use AddressSanitizer to catch memory errors. C and C++ also check for undefined behavior.</dd></div>
+        <div><dt>Threads</dt><dd>Point at <b>Help</b> in the gear menu to see if threads are available. Without them, programs get EOF right away.</dd></div>
+        <div><dt>System calls</dt><dd>Some Linux functions behave differently here or are unavailable.</dd></div>
+      </dl></div>
+    <section id="thirdParty" role="tabpanel" tabindex="0" aria-labelledby="help-notices-tab" hidden>
       <h4>Documentation and artwork</h4>
       <details>
         <summary><span>cppreference <small>2025-02-09</small></span><code>CC BY-SA 3.0</code></summary>
@@ -1445,10 +1445,10 @@ THE SOFTWARE.
           Apache 2.0 with LLVM exceptions are three options for the same wasi-libc code.
           The single-threaded and threaded builds include these components under their own licenses.</p>
         <dl>
-          <dt>musl</dt><dd>File streams and formatted output · <code>MIT and component notices</code></dd>
-          <dt>Cloudlibc</dt><dd>Directory access and clocks · <code>BSD-2-Clause</code></dd>
-          <dt>musl-fts</dt><dd>Directory tree traversal · <code>BSD-3-Clause</code></dd>
-          <dt>dlmalloc</dt><dd>Memory allocation with <code>malloc()</code> and <code>free()</code> · <code>CC0</code></dd>
+          <dt>musl</dt><dd>File streams and formatted output (<code>MIT and component notices</code>)</dd>
+          <dt>Cloudlibc</dt><dd>Directory access and clocks (<code>BSD-2-Clause</code>)</dd>
+          <dt>musl-fts</dt><dd>Directory tree traversal (<code>BSD-3-Clause</code>)</dd>
+          <dt>dlmalloc</dt><dd>Memory allocation with <code>malloc()</code> and <code>free()</code> (<code>CC0</code>)</dd>
         </dl>
         <pre tabindex="0">WASI-LIBC-LICENSE.txt
 

@@ -56,7 +56,9 @@ export function bookLinks(root, books) {
       const next = em.nextSibling;
       const locator =
         next?.nodeType === Node.TEXT_NODE
-          ? next.textContent.match(/^\s*·\s*([^·\n]+)/)?.[1].trimEnd() || ""
+          ? next.textContent.match(
+              /^,\s*((?:§|Chs?\.|Items? \d|pp?\.)[^;\n]*?)(?:,| and)?\s*(?:;|$)/,
+            )?.[1] || ""
           : "";
       if (!locator && !em.closest('li[id^="use-"]')) continue;
       button.className = "bookCitation";
@@ -74,15 +76,15 @@ export function bookLinks(root, books) {
           button.append(next.textContent.slice(0, end));
           next.textContent = next.textContent.slice(end);
           let more;
-          while ((more = next.textContent.match(/^\s*·\s*(§[^·\n]+)/))) {
+          while ((more = next.textContent.match(/^;\s*(§[^;\n]*?)(?=(?:,| and)?\s*(?:;|$))/))) {
             const part = button.cloneNode();
             part.dataset.locator = more[1].trim();
             part.textContent = part.dataset.locator;
             part.setAttribute(
               "aria-label",
-              book.key + " · " + part.textContent,
+              book.key + ", " + part.textContent,
             );
-            next.before(" · ", part);
+            next.before(", ", part);
             next.textContent = next.textContent.slice(more[0].trimEnd().length);
           }
         }
@@ -106,7 +108,7 @@ export function updateBookLinks(root, books, keys) {
     button.title =
       (attached ? "Open " : "Attach your copy of ") +
       book.key +
-      (button.dataset.locator ? " · " + button.dataset.locator : "");
+      (button.dataset.locator ? ", " + button.dataset.locator : "");
   }
 }
 

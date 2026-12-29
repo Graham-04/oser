@@ -1,0 +1,44 @@
+---
+// Runs before the first paint, so a saved theme or pane size never flashes in.
+// The cookie matches editor/preferences.js. The sizes match store in session.js.
+---
+<link rel="preload" href="/fonts/Geist-Regular.ttf" as="font" type="font/ttf" crossorigin />
+<link rel="preload" href="/fonts/Geist-Medium.ttf" as="font" type="font/ttf" crossorigin />
+<style is:inline>
+  /* Show the previous page, unmoving, until the next one is ready. */
+  @view-transition { navigation: auto; }
+  @keyframes keep { from, to { opacity: 1; } }
+  ::view-transition-group(root) { animation: none; }
+  ::view-transition-old(root) { animation: keep 500ms; mix-blend-mode: normal; }
+  ::view-transition-new(root) { animation: none; opacity: 0; mix-blend-mode: normal; }
+</style>
+<script is:inline>
+  (() => {
+    const root = document.documentElement;
+    // Each page starts out marked as loading and clears the mark when complete.
+    addEventListener("pagereveal", ({ viewTransition }) => {
+      if (!viewTransition) return;
+      const swap = () => viewTransition.skipTransition();
+      viewTransition.ready.catch(() => {});
+      if ("loading" in root.dataset) addEventListener("page:ready", swap, { once: true });
+      else swap();
+    });
+    let theme = "dark";
+    try {
+      const name = "playground_" + (location.port || location.protocol.slice(0, -1)) + "=";
+      const saved = document.cookie.split(/;\s*/).find((c) => c.startsWith(name));
+      if (saved) theme = JSON.parse(decodeURIComponent(saved.slice(name.length))).theme;
+      else theme = localStorage.getItem("playground.theme");
+    } catch {}
+    root.dataset.theme = theme === "light" ? "light" : "dark";
+    if (theme === "light")
+      document.querySelector('meta[name="theme-color"]')?.setAttribute("content", "#f7f7f7");
+    try {
+      const read = (key) => JSON.parse(sessionStorage.getItem("oser.lab:" + key));
+      const width = read("reader-width"), height = read("reader-height");
+      if (width) root.style.setProperty("--saved-width", width + "px");
+      if (height) root.style.setProperty("--saved-height", height + "px");
+      if (read("roadmap-collapsed")) root.dataset.collapsed = "";
+    } catch {}
+  })();
+</script>

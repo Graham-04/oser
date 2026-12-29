@@ -1,79 +1,29 @@
-#topTools #paletteButton {
-  color: var(--subtle);
-  height: 32px;
-  border: 1px solid var(--border);
-  font-size: 13px;
-  padding: 0 9px;
-  margin-right: 5px;
-  gap: 7px;
-}
-#paletteButton kbd,
 .workshop kbd {
-  font: 12px var(--mono);
   color: var(--muted);
 }
-#paletteButton kbd {
-  margin-left: 10px;
-}
 @container source (max-width: 390px) {
-  .bar .paneTools button,
   #source .toolbar #toggle,
-  #source .toolbar #check {
+  :is(#source, #barSlot) #check {
     width: 25px;
     min-width: 25px;
-    padding: 0;
-  }
-}
-@media (max-width: 1100px) {
-  #topTools #paletteButton {
-    padding: 0 6px;
-    margin: 0;
-    border: 0;
-  }
-  #paletteButton :is(span, kbd) {
-    display: none;
-  }
-}
-@media (max-width: 390px) {
-  #lab #topTools {
-    gap: 0;
-  }
-  #topTools #githubLink,
-  #topTools #editorOptions button,
-  #lab #topTools #paletteButton {
-    width: 27px;
-    min-width: 27px;
     padding: 0;
   }
 }
 .workshop[open] {
   display: flex;
   flex-direction: column;
-  width: min(820px, 95vw);
   max-width: 95vw;
   max-height: 88dvh;
-  margin: auto;
   overscroll-behavior: contain;
   color: var(--text);
-  background: var(--base);
   font-size: 14px;
 }
 .workshop .toolRow,
 .workshop .queryBox,
-.workshop .filters,
-.workshop .hint,
 .noteActions,
 .snippetBar {
   display: flex;
   align-items: center;
-  gap: 10px;
-}
-.workshop .hint {
-  background: var(--panel);
-  border-bottom: 1px solid var(--line);
-  padding: 0 12px;
-  gap: 4px;
-  flex: none;
 }
 .workshop .push,
 .noteActions .push {
@@ -100,35 +50,17 @@
   margin: 6px 0;
   line-height: 1.55;
 }
-.workshop button {
-  font-size: 13px;
-}
 .workshop .toolRow {
   flex-wrap: wrap;
 }
-.workshop :is(.outline, .primary) {
-  padding: 0 12px;
-  height: 34px;
-  color: var(--text);
-  border: 1px solid var(--border);
-  font-weight: 550;
-}
-.workshop .primary {
-  background: var(--accent-fill);
-  color: #181a1e;
-  border-color: transparent;
-}
-.workshop .primary:hover:enabled {
-  color: #181a1e;
-  background: var(--accent-fill);
-  filter: brightness(1.06);
+.workshop .toolRow.wide {
+  gap: 8px;
 }
 .workshop button:disabled {
   opacity: 0.45;
   cursor: default;
 }
-.workshop :is(input:not([type="range"]), textarea, select),
-.insertLink {
+.workshop :is(input:not([type="range"]), textarea) {
   padding: 7px 10px;
   min-width: 0;
   background: var(--panel);
@@ -137,14 +69,7 @@
   border-radius: 6px;
   font: 13px/1.55 var(--mono);
 }
-.workshop select,
-.insertLink {
-  font: 13px system-ui;
-  max-width: 100%;
-  text-overflow: ellipsis;
-}
-.workshop :is(textarea, input, select):focus,
-.insertLink:focus {
+.workshop :is(textarea, input):focus {
   outline: 1px solid var(--gold);
   outline-offset: 0;
 }
@@ -159,7 +84,7 @@
   margin: 12px 0;
   padding: 10px 14px;
   background: color-mix(in srgb, var(--danger) 7%, transparent);
-  border-left: 2px solid var(--danger);
+  border-radius: 6px;
   color: var(--danger);
 }
 .workshop .good {
@@ -171,86 +96,179 @@
 .workshop .outline.bad {
   color: var(--danger);
 }
-.workshop.palette {
-  width: min(660px, 94vw);
+/* Command palette. The search text and rows share two columns:
+   icons start 16px in and text 42px in. Highlights reach 6px from the edge. */
+#lab .workshop.palette {
+  width: min(640px, calc(100vw - 24px));
+  height: min(520px, 80dvh);
   margin: 10dvh auto auto;
-  max-height: 80dvh;
-}
-.workshop .queryBox {
-  padding: 7px 12px 7px 18px;
-  border-bottom: 1px solid var(--line);
-  color: var(--gold);
-}
-.workshop.palette .queryBox input {
-  flex: 1;
-  padding: 8px 4px;
-  background: none;
-  font: 15px system-ui;
-  outline: none;
-  border: none;
-}
-.workshop .filters {
-  padding: 10px;
-  overflow: auto;
-  flex: none;
-  gap: 5px;
-}
-.workshop .filters button,
-.noteActions button {
-  font-size: 12px;
-  height: 27px;
-  padding: 0 9px;
-}
-.workshop .filters [aria-pressed="true"],
-.noteActions [aria-pressed="true"] {
-  color: var(--accent-text);
-  background: var(--accent-soft);
-}
-.workshop .options {
-  padding: 0 9px 9px;
-  overflow: auto;
-  height: min(52dvh, 410px);
-  overscroll-behavior: contain;
-}
-.workshop .options button {
-  width: 100%;
-  justify-content: flex-start;
-  gap: 12px;
-  padding: 8px 12px;
-  text-align: left;
-  height: auto;
-  min-height: 40px;
-  color: var(--text);
-  font-size: 14px;
-}
-.workshop .options [aria-selected="true"] {
-  background: var(--selected);
-  box-shadow: inset 2px 0 var(--gold);
-}
-.workshop .options [aria-selected="true"] svg {
-  color: var(--gold);
-}
-.workshop .options span,
-.workshop .options small {
-  display: block;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  border-radius: 12px;
+  background: var(--float);
   overflow: hidden;
 }
-.workshop .options small {
-  font-size: 12px;
-  color: var(--muted);
-}
-.workshop .options button > small {
-  margin-left: auto;
+#lab .palette .queryBox {
   flex: none;
+  gap: 10px;
+  height: 48px;
+  padding: 0 16px;
 }
-.workshop .hint {
-  padding: 9px 18px;
+#lab .palette svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+#lab .workshop.palette .queryBox input {
+  flex: 1;
+  height: 100%;
+  padding: 0;
   border: 0;
-  border-top: 1px solid var(--line);
+  outline: none;
+  background: none;
+  font:
+    15px Geist,
+    system-ui,
+    sans-serif;
+}
+#lab .palette .queryBox input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+/* The scrollbar takes the place of the right inset, so both sides stay 6px. */
+#lab .palette .options {
+  flex: 1;
+  min-height: 0;
+  padding: 0 0 6px 6px;
+  overflow: hidden scroll;
+  overscroll-behavior: contain;
+  scroll-padding-block: 6px;
+}
+@supports selector(::-webkit-scrollbar) {
+  #lab .palette .options {
+    scrollbar-width: auto;
+    scrollbar-color: auto;
+  }
+  #lab .palette .options::-webkit-scrollbar {
+    width: 6px;
+  }
+  #lab .palette .options::-webkit-scrollbar-track {
+    background: none;
+  }
+  #lab .palette .options::-webkit-scrollbar-thumb {
+    border: solid transparent;
+    border-width: 0 1px;
+    border-radius: 3px;
+    background: var(--fill-strong) padding-box;
+  }
+}
+#lab .palette .heading {
+  padding: 12px 10px 4px;
   color: var(--muted);
   font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
+}
+#lab .palette .options > :first-child .heading {
+  padding-top: 4px;
+}
+#lab .palette .options button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+}
+/* One highlight, moved by the pointer or the arrow keys. */
+#lab .palette .options [aria-selected="true"] {
+  background: var(--fill);
+}
+/* The color says what a row is. Commands stay neutral, and Run is gold. */
+#lab .palette .options button {
+  --kind: var(--soft);
+}
+#lab .palette .options :is([data-kind="Exercise"], [data-command="run"]) {
+  --kind: var(--gold);
+}
+#lab .palette .options [data-kind="Project"] {
+  --kind: var(--link);
+}
+#lab .palette .options [data-kind="Topic"] {
+  --kind: var(--purple);
+}
+#lab .palette .options [data-kind="Career"] {
+  --kind: var(--teal);
+}
+#lab .palette .options button > svg:first-child {
+  color: var(--kind);
+}
+#lab .palette .options .more {
+  padding-left: 36px;
+  color: var(--muted);
+}
+#lab .palette .options .more[aria-selected="true"] {
+  color: var(--text);
+}
+#lab .palette .options :is(.title, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#lab .palette .options .title {
+  flex: 0 1 auto;
+}
+#lab .palette .options small {
+  flex: 1 1 0;
+  min-width: 0;
+  color: var(--muted);
+  font-size: 12px;
+}
+#lab .palette .options [aria-selected="true"] small {
+  color: var(--soft);
+}
+#lab .palette .options .done {
+  margin-left: auto;
+  color: var(--done);
+}
+#lab .palette .keys {
+  display: flex;
+  flex: none;
+  gap: 3px;
+  margin-left: auto;
+}
+#lab .palette .keys kbd {
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  margin: 0;
+  padding: 0 5px;
+  border-radius: 5px;
+  background: var(--fill);
+  color: var(--soft);
+  font:
+    12px -apple-system,
+    system-ui,
+    sans-serif;
+}
+#lab .palette .options p {
+  display: grid;
+  place-items: center;
+  height: 100%;
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+@media (width <= 500px) {
+  #lab .palette .options .context {
+    visibility: hidden;
+  }
 }
 .workshop .caseList {
   margin: 0 0 8px;
@@ -262,11 +280,8 @@
   border-top: 1px solid var(--line);
 }
 .workshop summary {
-  padding: 7px 10px;
   cursor: pointer;
-  background: var(--panel);
   font-size: 13px;
-  font-weight: 550;
 }
 .workshop summary::marker {
   color: var(--muted);
@@ -320,6 +335,17 @@
   font-size: 13px;
   color: var(--soft);
   min-width: 0;
+}
+.sideBody {
+  --dropdown-fill: var(--fill);
+  --dropdown-fill-hover: var(--fill-strong);
+}
+.sideBody .versions > div {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  color: var(--soft);
+  font-size: 13px;
 }
 .workshop .wide {
   grid-column: 1/-1;
@@ -387,7 +413,7 @@
 .workshop .objects h3 {
   color: var(--soft);
   font-size: 13px;
-  font-weight: 550;
+  font-weight: 500;
   margin-bottom: 6px;
 }
 .workshop .memoryGroup + .memoryGroup {
@@ -399,10 +425,8 @@
   background: var(--panel);
   margin-bottom: 5px;
   border-radius: 4px;
-  border-left: 2px solid var(--border);
 }
 .workshop .object.changed {
-  border-color: var(--gold);
   background: var(--warm);
 }
 .workshop .object small {
@@ -443,7 +467,7 @@
   padding-left: 20px;
 }
 .markdown blockquote {
-  border-left: 2px solid var(--gold);
+  border-left: 2px solid var(--border);
   padding-left: 10px;
   color: var(--soft);
 }
@@ -500,17 +524,7 @@
   }
 }
 
-/* Three views share the same right-hand divider. */
-.paneTools {
-  display: flex;
-  align-items: stretch;
-  flex: none;
-  height: 100%;
-}
-.paneTools button {
-  width: 34px;
-  color: var(--soft);
-}
+/* Notes, Memory and Snapshots share one pane and divider. */
 #sidePane {
   container: side / size;
   position: relative;
@@ -519,16 +533,16 @@
   justify-content: space-between;
 }
 .sideHeader h2 {
-  font: 600 13px system-ui;
+  font:
+    600 13px Geist,
+    system-ui;
   gap: 8px;
   padding: 0 8px;
   color: var(--strong);
   height: 100%;
-  box-shadow: inset 0 2px var(--gold);
-  background: var(--base);
 }
 .sideHeader h2 svg {
-  color: var(--gold);
+  color: var(--muted);
 }
 .sideBody {
   display: flex;
@@ -558,7 +572,6 @@
   padding: 6px 8px;
 }
 .sideBody .capture button {
-  padding: 0 9px;
   margin-left: auto;
 }
 .sideBody .diff {
@@ -578,17 +591,9 @@
   border-bottom: 1px solid var(--line);
   flex: none;
 }
-.sideBody .traceBar select {
-  flex: 1;
-  height: 33px;
-}
 .sideBody .traceBar .toolRow {
   flex-wrap: nowrap;
   gap: 6px;
-}
-.sideBody .traceBar button {
-  height: 32px;
-  padding: 0 9px;
 }
 .sideBody .tracePosition {
   color: var(--muted);
@@ -607,7 +612,6 @@
   margin-top: 12px;
 }
 .sideBody summary {
-  background: none;
   color: var(--soft);
   padding: 6px 0;
 }
@@ -618,7 +622,7 @@
   display: flow-root;
 }
 #editor .CodeMirror .traceLine {
-  background: var(--accent-soft);
+  background: var(--warm);
   box-shadow: inset 3px 0 var(--gold);
 }
 @container side (width < 300px) {
@@ -627,11 +631,10 @@
     padding-inline: 9px;
   }
   .sideBody .tracePosition {
-    font-size: 11px;
+    font-size: 12px;
   }
   .sideBody .traceBar button {
     padding-inline: 6px;
-    font-size: 12px;
   }
   .sideBody .capture input {
     min-width: 0;
@@ -642,11 +645,6 @@
   }
 }
 @container source (max-width: 650px) {
-  .paneTools button {
-    width: 29px;
-    min-width: 27px;
-    padding: 0;
-  }
   #source #tabs .tab {
     padding-inline: 4px;
   }
@@ -672,13 +670,6 @@
     flex: 0 0 100%;
     height: 36px;
   }
-  #source .toolbar:has(#moreTabs) .paneTools {
-    height: auto;
-    align-self: stretch;
-  }
-  #source .toolbar:has(#moreTabs) #languages {
-    margin-left: auto;
-  }
 }
 @container source (max-width: 360px) {
   #languageChoice > span {
@@ -686,12 +677,8 @@
     overflow: hidden;
     text-overflow: ellipsis;
   }
-  #source #languageChoice svg {
+  :is(#source, #barSlot) #languageChoice svg {
     display: none;
-  }
-  #source .paneTools button {
-    min-width: 23px;
-    width: 23px;
   }
 }
 
@@ -701,7 +688,8 @@
 }
 #io #tests {
   font:
-    13px/1.45 system-ui,
+    13px/1.45 Geist,
+    system-ui,
     sans-serif;
   white-space: normal;
   padding: 0;
@@ -756,23 +744,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-#hideTests {
-  display: none;
-  margin-left: auto;
-}
-@container ide (max-width: 690px) {
-  #io:has(#tests:not([hidden])) #hideTests,
-  #lab #workspace #io #hideTests svg {
-    display: flex;
-  }
-  #lab #workspace #io:has(#tests:not([hidden])) .console {
-    grid-column: 1/-1;
-    grid-row: 1/-1;
-  }
-  #io:has(#tests:not([hidden])) :is(.input, #ioSplit) {
-    display: none;
-  }
-}
 .testedFile {
   color: var(--muted);
   font: 12px var(--mono);
@@ -784,9 +755,6 @@
   }
 }
 @container (max-width: 210px) {
-  #io .console .bar .actions {
-    gap: 0;
-  }
   #lab #workspace #io .console .bar {
     padding-inline: 3px;
     gap: 1px;
@@ -794,13 +762,6 @@
   #lab #workspace #io .console #consoleTabs button {
     padding-inline: 3px;
     flex: none;
-  }
-  #io .console .bar .actions button {
-    width: 21px;
-    min-width: 21px;
-  }
-  #io .console .bar .actions button svg {
-    width: 14px;
   }
 }
 /* Share the heading row with the trace selector on a short stacked pane. */
@@ -814,9 +775,8 @@
     left: 50px;
     right: 44px;
   }
-  .sideBody .traceSource :is(button, select) {
+  .sideBody .traceSource > button {
     height: 30px;
-    font-size: 12px;
   }
   .sideBody .traceBar {
     display: flex;
@@ -837,7 +797,7 @@
     min-width: 24px;
   }
   .sideBody .tracePosition {
-    font-size: 11px;
+    font-size: 12px;
   }
   .sideBody .traceBody {
     padding: 5px 10px;
@@ -866,7 +826,7 @@
     display: none;
   }
   .sideBody .object > small {
-    font-size: 11px;
+    font-size: 12px;
   }
 }
 @container side (height < 370px) and (width < 480px) {
@@ -881,4 +841,101 @@
     grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr);
     gap: 10px;
   }
+}
+
+/* Tests, memory, snapshots and notes */
+#lab .workshop :is(.outline, .primary) {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  background: var(--fill);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 400;
+}
+#lab .workshop :is(.outline, .primary):hover:enabled {
+  background: var(--fill-strong);
+  filter: none;
+}
+#lab .workshop .outline.bad {
+  color: var(--danger);
+}
+#lab :is(.workshop, .sideBody) textarea {
+  border: 0;
+  background: var(--fill);
+  font:
+    13px Geist,
+    system-ui;
+}
+#lab .workshop .caseList {
+  border: 0;
+  border-radius: 0;
+}
+#lab .workshop details + details {
+  border-top: 0;
+}
+#lab .workshop summary {
+  border-radius: 6px;
+  background: none;
+  font-weight: 400;
+}
+#lab .workshop summary:hover {
+  background: var(--hover);
+}
+#lab .workshop summary span {
+  font:
+    13px Geist,
+    system-ui;
+}
+#lab .workshop .compare small {
+  border-bottom: 0;
+}
+#lab .workshop .codeBlock {
+  border: 0;
+}
+#lab #tests .testControls strong {
+  font-weight: 400;
+}
+#lab .testedFile {
+  display: none;
+}
+#lab .sideHeader h2 {
+  font-weight: 500;
+  background: none;
+  box-shadow: none;
+}
+#lab .sideHeader h2 svg {
+  display: none;
+}
+#lab .noteBar {
+  background: var(--base);
+}
+#lab .noteBar button[aria-pressed="true"] {
+  background: none;
+  box-shadow: none;
+}
+#lab .sideBody .traceBar {
+  border-bottom-color: transparent;
+}
+#lab .workshop .object {
+  border-left: 0;
+  border-radius: 6px;
+}
+#lab .workshop .object strong {
+  font-weight: 500;
+}
+#lab #editor .traceLine {
+  box-shadow: none;
+}
+#lab .capture > :is(input, button) {
+  box-sizing: border-box;
+  height: 28px;
+  padding-block: 0;
+  border-radius: 6px;
+  font-size: 13px;
+}
+#lab .insertLink {
+  align-self: flex-start;
+  --dropdown-fill: var(--fill);
+  --dropdown-fill-hover: var(--fill-strong);
 }

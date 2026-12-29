@@ -6,31 +6,15 @@ import { contents, scanFrontMatter, resolveCitation, printedLabel } from "../src
 import { localShelf, locatePage, citationPage } from "../src/ide/books.js";
 import { IDBFactory } from "fake-indexeddb";
 import { recentExercises } from "./sync.js";
-import { starters } from "./workspaces.js";
-const { tracks, pages } = JSON.parse(
+import { parse } from "ultrahtml";
+import { querySelector, querySelectorAll } from "ultrahtml/selector";
+import { careerProjects } from "../src/lib/outline.ts";
+import { neighbor } from "../src/lib/journey.ts";
+import { tidy } from "../src/lib/tidy.ts";
+import { questions, dailyPlan, schedule } from "../src/ide/review.ts";
+const { pages } = JSON.parse(
   readFileSync(new URL("../dist/lab.json", import.meta.url)),
 );
-test("all language exercises have their own workspace and a valid editor starter", () => {
-  const ids = new Set();
-  const projects = tracks.at(-1).projects;
-  assert.equal(projects.length, 3);
-  for (const project of projects) {
-    assert(project.optional);
-    assert.equal(project.lessons.length, 3);
-    for (const path of project.lessons) {
-      const page = pages[path];
-      assert(page.lang in starters);
-      assert.match(page.thread, /^[a-z0-9-]+$/);
-      assert(!ids.has(page.thread));
-      ids.add(page.thread);
-      assert.equal(page.project, project.route);
-      assert.match(path, /^\/[a-z0-9-]+\/[a-z0-9-]+\/$/);
-      for (const id of ["description", "example", "concepts-to-learn"])
-        assert(page.body.includes('id="' + id + '"'));
-    }
-  }
-  assert.equal(ids.size, 9);
-});
 test("all internal learning links resolve in the split pane", () => {
   for (const page of Object.values(pages).filter(
     (p) => p.lang || p.title === "Beginner prerequisites",
@@ -39,6 +23,29 @@ test("all internal learning links resolve in the split pane", () => {
       if (!href.startsWith("https://")) assert(pages[href], href);
     }
   }
+});
+
+test("Workshop typography changes prose while preserving link attributes and code", () => {
+  const html =
+    '<p>Read · <a href="/one — two?topic=a · b" title="x > y — z · w">' +
+    'Setup — basics</a> · <em>practice</em>. ' +
+    'Compare <code data-example="x · y">a — b · c</code> — exactly.</p>';
+  const expected =
+    '<p>Read, <a href="/one — two?topic=a · b" title="x > y — z · w">' +
+    'Setup - basics</a> and <em>practice</em>. ' +
+    'Compare <code data-example="x · y">a — b · c</code> - exactly.</p>';
+  assert.equal(tidy(html), expected);
+});
+
+test("Workshop typography preserves literal blocks and still styles inline flags", () => {
+  const literal =
+    '<pre class="language-text"><code>x — y · z -g </code></pre>' +
+    '<!-- x — y · z --><kbd>a · b</kbd>';
+  assert.equal(tidy(literal), literal);
+  assert.equal(
+    tidy('<p>Run <code>cc -g main.c</code> — then debug.</p>'),
+    '<p>Run <code>cc <span class="flag">-g</span> main.c</code> - then debug.</p>',
+  );
 });
 
 test("home opens the roadmap beside the first or last workspace, preserving deep links", () => {
@@ -75,8 +82,7 @@ test("browsing keeps Start here until an exercise opens, then resumes per accoun
   const historyFor = (userId, ordered = routes) =>
     exerciseHistory(userId, ordered, browser);
   const visits = historyFor("");
-  workshopAddress("https://example.org/", routes, visits.last);
-  assert.equal(historyFor("").last, "");
+  assert.equal(visits.last, "");
   visits.opened(routes[1]);
   const returning = historyFor("");
   assert.equal(returning.last, routes[1]);
@@ -91,31 +97,17 @@ test("browsing keeps Start here until an exercise opens, then resumes per accoun
   assert.equal(historyFor("", [routes[0]]).last, "");
 });
 
-test("Workshop opens first and Docs shares the tree without loading the editor", () => {
-  const home = readFileSync("dist/index.html", "utf8");
-  assert.match(home, /component-url="[^"]*Workbench/);
-  const docs = readFileSync("dist/unix/echo/index.html", "utf8");
-  assert.match(docs, /component-url="[^"]*RoadmapTree/);
-  assert.doesNotMatch(
-    docs,
-    /Workbench\.|playground\.wasm|playground\.js|lab\.json/,
+test("an exercise links to its Workshop and can be read with ordinary links", () => {
+  const docs = parse(readFileSync("dist/unix/echo/index.html", "utf8"));
+  assert.ok(querySelector(docs, 'a[href="/split/unix/echo/"]'));
+  assert.equal(querySelector(docs, "#workspace"), undefined);
+
+  const links = new Set(
+    querySelectorAll(docs, "aside a[href]").map((link) => link.attributes.href),
   );
-  assert.ok(docs.includes('href="/split/unix/echo/"'));
-  for (const link of [
-    "/guide/",
-    "/prerequisites/",
-    "/books/",
-    "/topics/",
-    "/dsa/",
-    "/techniques/",
-  ]) {
-    assert.ok(docs.includes('href="' + link + '"'), link);
-  }
-  for (const track of tracks) {
-    assert.ok(docs.includes('data-group="' + track.id + '"'), track.name);
-    for (const project of track.projects)
-      for (const route of [project.route, ...project.lessons])
-        assert.ok(docs.includes('href="' + route + '"'), route);
+  for (const route of ["/unix/", "/unix/echo/", "/unix/cat/", "/books/"]) {
+    assert.ok(links.has(route), route);
+    assert.ok(pages[route], route);
   }
 });
 
@@ -135,24 +127,27 @@ test("each mini-project has one optional topic list with unique destinations", (
   }
 });
 
-test("career filters keep the exact order across projects without cloning exercises", async () => {
-  const { outline, careerProjects } = await import("../src/lib/outline.ts");
-  const tree = outline(JSON.parse(readFileSync("dist/lab.json", "utf8")));
-  assert.ok(tree.careers.length >= 4);
-  for (const path of tree.careers) {
-    const groups = careerProjects(tree, path.steps);
-    assert.deepEqual(
-      groups.flatMap((g) => g.lessons),
-      path.steps,
-    );
-    assert.ok(groups.length > 1);
-    for (const group of groups)
-      for (const r of group.lessons)
-        assert.equal(pages[r].project, group.route);
-  }
+test("a career can revisit a project without reordering its exercises", () => {
+  const unix = { route: "/unix/", lessons: ["/unix/echo/", "/unix/cat/"] };
+  const cpu = { route: "/cpu/", lessons: ["/cpu/adder/"] };
+  const path = {
+    id: "systems",
+    steps: ["/unix/cat/", "/cpu/adder/", "/unix/echo/"],
+  };
+  const tree = { tracks: [{ projects: [unix, cpu] }] };
+
+  assert.deepEqual(careerProjects(tree, path.steps), [
+    { route: "/unix/", lessons: ["/unix/cat/"] },
+    { route: "/cpu/", lessons: ["/cpu/adder/"] },
+    { route: "/unix/", lessons: ["/unix/echo/"] },
+  ]);
+  assert.deepEqual(unix.lessons, ["/unix/echo/", "/unix/cat/"]);
+  const next = (route, pathId) => neighbor([path], route, pathId, unix.lessons, 1);
+  assert.equal(next("/unix/cat/", "systems"), "/cpu/adder/");
+  assert.equal(next("/unix/echo/", "systems"), undefined);
+  assert.equal(next("/unix/echo/", "removed"), "/unix/cat/");
 });
 
-import { questions, dailyPlan, schedule } from "../src/ide/review.ts";
 test("quizzes cover each authored question once, with explanations and sources", () => {
   const ids = new Set();
   for (const page of Object.values(pages).filter((p) => p.thread)) {

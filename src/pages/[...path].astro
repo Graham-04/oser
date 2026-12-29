@@ -5,6 +5,7 @@ const workshop = process.env.OSER_LAB === "1";
 const Layout = workshop ? ReferenceLayout : Directory;
 import ExerciseNav from "../components/ExerciseNav.svelte";
 import { index, ordered, neighbors, prefix, type Page } from "../lib/curriculum";
+import { tidy, tidyTitle } from "../lib/tidy";
 import { references, article, goals, pathFor, type Reference } from "../lib/library";
 
 export function getStaticPaths() {
@@ -26,8 +27,9 @@ const journey=page ? pathFor(page).map(p=>{
   return {id:p.id,goal:goals.some(g=>g.id===p.id),name:p.name,before:p.steps[i-1],after:p.steps[i+1],at:i+1,size:p.steps.length};
 }) : [];
 const record=page ?? reference!;
+const body=page ? article(page,label) : reference!.body;
 ---
-<Layout {...record} title={label + record.title}>
+<Layout {...record} title={workshop ? tidyTitle(label + record.title) : label + record.title}>
   {nav && page && <Fragment>
     {!workshop && <ExerciseNav {...nav} />}
     <div class="compass">
@@ -35,7 +37,7 @@ const record=page ?? reference!;
 
     </div>
   </Fragment>}
-  <Fragment set:html={page ? article(page,label) : reference!.body} />
+  <Fragment set:html={workshop ? tidy(body) : body} />
   {nav && <Fragment>
     <hr />
     <ExerciseNav {...nav} />

@@ -1,0 +1,256 @@
+#lab #reader .roadTree a[aria-current] {
+  font-weight: 400;
+  color: var(--text);
+}
+/* Roadmap: header */
+#lab .sideTop {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 40px;
+  padding: 0 8px;
+}
+#lab .sideTop {
+  --dropdown-weight: 500;
+}
+#lab .sideTop > button {
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  font:
+    500 13px Geist,
+    system-ui,
+    sans-serif;
+}
+#lab .sideTop > button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+#lab .sideTop .about {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 6px;
+}
+#lab .sideTop .about:hover {
+  background: var(--hover);
+}
+#lab .sideTop .about svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: var(--muted);
+}
+#lab .sideTop .about:hover svg {
+  stroke: var(--text);
+}
+/* Roadmap: list */
+#lab .sideList {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 8px 24px;
+  font:
+    var(--text-ui)/1.54 Geist,
+    system-ui,
+    sans-serif;
+  scrollbar-width: thin;
+}
+#lab .sideList h3 {
+  margin: 20px 8px 4px;
+  color: var(--muted);
+  font:
+    400 12px/18px Geist,
+    system-ui,
+    sans-serif;
+}
+#lab .sideList .item {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 5px 8px;
+  border-radius: 6px;
+  color: var(--text);
+  font-weight: 400;
+  text-decoration: none;
+}
+#lab .sideList .item:hover {
+  background: var(--hover);
+}
+#lab .sideList .item[aria-current] {
+  background: var(--selected);
+}
+#lab .sideList .item .number {
+  flex: none;
+  width: 16px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+#lab .sideList .item > svg {
+  flex: none;
+  align-self: center;
+  width: 12px;
+  height: 12px;
+  margin-left: auto;
+  fill: none;
+  stroke: var(--muted);
+}
+/* The Discussion tab already does this. */
+#lab .sideList .item small {
+  flex: none;
+  margin-left: auto;
+  color: var(--muted);
+  font-size: 12px;
+}
+#lab .sideList .item small + svg {
+  margin-left: 0;
+}
+#lab .credit {
+  margin: 12px 0 0;
+  padding: 0 8px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+#lab .sideList .part {
+  margin: 24px 8px 6px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+}
+#lab .sideList > :is(h3, section):first-child,
+#lab .sideList > section:first-child > .part {
+  margin-top: 8px;
+}
+#lab #splitList .part a {
+  color: inherit;
+  text-decoration: none;
+}
+#lab #splitList .part a:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#lab .sideList .group {
+  justify-content: flex-start;
+  align-items: center;
+  width: 100%;
+  height: auto;
+  min-height: 30px;
+  text-align: left;
+  white-space: normal;
+  background: none;
+  font:
+    400 var(--text-ui)/1.54 Geist,
+    system-ui,
+    sans-serif;
+}
+#lab .sideList .group:hover {
+  background: var(--hover);
+}
+#lab .sideList .group > svg:first-child {
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  transition: transform 0.12s;
+}
+#lab .sideList .group[aria-expanded="true"] > svg:first-child {
+  transform: rotate(90deg);
+}
+#lab .sideList .group > .tick {
+  margin-left: auto;
+}
+#lab .sideList .group small {
+  font-variant-numeric: tabular-nums;
+}
+#lab .sideList .lessons {
+  margin-bottom: 8px;
+}
+#lab .sideList .lessons .item {
+  padding-left: 28px;
+}
+#lab #splitList .lessons .overview {
+  padding-left: 32px;
+  color: var(--muted);
+}
+#lab #splitList .lessons .overview:hover {
+  color: var(--text);
+}
+#lab .sideList .stepRow {
+  position: relative;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 5px 8px;
+}
+/* #splitList is here to outrank the app's own link color. */
+#lab #splitList .stepRow {
+  color: var(--soft);
+}
+#lab #splitList .stepRow:is(:hover, [data-state="now"], [aria-current]) {
+  color: var(--text);
+}
+#lab #splitList .stepRow[data-state="now"] {
+  font-weight: 500;
+}
+#lab .step {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--selected);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 20px;
+  font-variant-numeric: tabular-nums;
+}
+#lab .step[data-state="now"] {
+  background: var(--accent-fill);
+  color: var(--on-accent);
+}
+#lab .step svg {
+  width: 14px;
+  height: 14px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.25;
+}
+/* Finished steps and progress */
+#lab .step[data-state="done"] {
+  background: var(--done-soft);
+  color: var(--done);
+}
+#lab .sideTop .review {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  color: var(--muted);
+  font-weight: 400;
+}
+#lab .sideTop .review small {
+  color: var(--gold);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+#lab .sideList .item > .tick {
+  width: 16px;
+  height: 16px;
+  stroke: var(--done);
+  stroke-width: 2;
+}
+#lab .sideList .item > span:not(.step) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+/* The other two layouts. */
+#lab #outline .roadTree .treeList a[aria-current] {
+  color: var(--text);
+}

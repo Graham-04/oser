@@ -1,0 +1,407 @@
+/* The site header. The Workshop and the Docs pages share it, so nothing moves
+   between them. #lab is the Workshop and .docs is a Docs page. */
+:is(#lab, .docs) {
+  --header-height: 40px;
+  --lesson-size: var(--saved-width, clamp(320px, 27vw, 460px));
+}
+:is(#lab, .docs) .labbar {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  padding-right: 12px;
+  background: var(--base);
+  border-bottom: 0;
+}
+:is(#lab[data-mode="split"], .docs) .labbar {
+  gap: 0;
+  padding-left: 0;
+}
+/* Site links, over the sidebar. The toggle leads, so it stays under the pointer
+   in both states. */
+#siteHead,
+#siteSections,
+#topTools,
+#account {
+  display: flex;
+  align-items: center;
+}
+#siteHead {
+  gap: 14px;
+}
+:is(#lab[data-mode="split"], .docs) #siteHead {
+  flex: none;
+  gap: 8px;
+  width: calc(var(--reader-width) + var(--divider-size));
+  height: 100%;
+  padding: 0 8px;
+  background: var(--panel);
+}
+/* With no sidebar below it, the header is one bar. */
+:is(
+    #lab[data-mode="split"].roadmap-collapsed,
+    html[data-collapsed] :is(#lab[data-mode="split"][aria-busy], .docs)
+  )
+  #siteHead {
+  width: auto;
+  background: none;
+}
+#lab[data-mode="split"].roadmap-collapsed #siteHead::after,
+#barSlot:not(:empty) + #topTools::before {
+  content: "";
+  flex: none;
+  width: 1px;
+  height: 16px;
+  background: var(--border);
+}
+:is(#lab, .docs) :is(#roadmapToggle, #siteMenuToggle) {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  min-width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 6px;
+  color: var(--muted);
+  background: none;
+}
+#lab:not([data-mode="split"]) #roadmapToggle {
+  display: none;
+}
+#roadmapToggle[aria-expanded="false"] path {
+  transform-origin: 15.5px 12px;
+  transform: scaleX(-1);
+}
+/* The Run button's gold, darkened on light so the small text stays readable. */
+:is(#lab[data-mode], .docs) #brand {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 30px;
+  color: var(--gold);
+  font:
+    600 15px/1 Geist,
+    system-ui,
+    sans-serif;
+  letter-spacing: -0.3px;
+  text-decoration: none;
+}
+:is(#lab, .docs) :is(#browse, #openDocs, #recentExercises, #paletteButton) {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 28px;
+  margin: 0;
+  padding: 0 6px;
+  border: 0;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+  text-decoration: none;
+}
+:is(#lab, .docs)
+  :is(
+    #roadmapToggle,
+    #siteMenuToggle,
+    #browse,
+    #openDocs,
+    #recentExercises,
+    #paletteButton
+  ):hover,
+#recentExercises[aria-expanded="true"],
+:is(#lab, .docs) :is(#browse, #openDocs)[aria-current] {
+  color: var(--text);
+  background: none;
+}
+/* The open exercise */
+#lab #crumb {
+  height: 28px;
+  font-size: 13px;
+}
+#lab[data-mode="split"] #crumb {
+  padding: 0 8px;
+  border: 0;
+}
+/* Check, language and Run, when they fit beside the exercise */
+#barSlot {
+  flex: 1;
+  min-width: 0;
+  container: source / inline-size;
+}
+#barSlot + #topTools::before {
+  margin: 0 5px 0 8px;
+}
+#lab #crumb button {
+  height: 28px;
+  font-weight: 400;
+}
+#lab #crumb svg {
+  flex: none;
+}
+#lab .trailProject {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#lab .trailProject:hover {
+  color: var(--text);
+}
+#lab[data-mode="split"] #lessonNo {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  max-width: 360px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+/* Tools line up from the right. Those only one page has come first, so the
+   shared ones keep their places. */
+#topTools {
+  flex: none;
+  gap: 3px;
+  margin-left: auto;
+}
+:is(#lab, .docs)
+  :is(#roadmapToggle, #siteMenuToggle, #paletteButton)
+  svg {
+  width: 16px;
+  height: 16px;
+}
+:is(#lab, .docs) #paletteButton {
+  gap: 7px;
+}
+/* The system font draws key symbols at a readable size; Geist's are tiny. */
+:is(#lab, .docs) #paletteButton kbd {
+  margin: 0;
+  padding: 0;
+  background: none;
+  color: var(--muted);
+  font:
+    12px -apple-system,
+    system-ui,
+    sans-serif;
+  letter-spacing: 0.5px;
+}
+#siteSections svg {
+  flex: none;
+  width: 15px;
+  height: 15px;
+}
+#siteMenu {
+  position: fixed;
+  inset: calc(var(--header-height) + 2px) 12px auto auto;
+  width: 180px;
+  margin: 0;
+  padding: 4px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--float);
+  box-shadow: 0 8px 28px var(--shadow);
+}
+:is(#lab, .docs) #siteMenu > :is(a, button) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 8px;
+  width: 100%;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font:
+    13px Geist,
+    system-ui,
+    sans-serif;
+  text-decoration: none;
+}
+:is(#lab, .docs) #siteMenu > :is(a, button):hover {
+  background: var(--fill);
+}
+:is(#lab, .docs) #siteMenu svg {
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+.syncLabel {
+  font-size: 12px;
+  color: var(--muted);
+}
+:is(#lab, .docs) :is(#account > button, #openWorkshop) {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--fill);
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 400;
+  text-decoration: none;
+  white-space: nowrap;
+}
+:is(#lab, .docs) :is(#account > button, #openWorkshop):hover {
+  background: var(--fill-strong);
+}
+:is(#lab, .docs) #account > button {
+  gap: 6px;
+  margin-left: 4px;
+}
+:is(#lab, .docs) #account > .quick-logout {
+  margin: 0;
+  color: var(--subtle);
+}
+@media (width <= 1100px) {
+  #paletteButton kbd {
+    display: none;
+  }
+}
+@media (width <= 960px) {
+  .syncLabel {
+    display: none;
+  }
+}
+@media (width <= 820px) {
+  :is(#lab, .docs) {
+    --header-height: 48px;
+  }
+  :is(#lab, .docs) .labbar {
+    background: var(--bar);
+    border-bottom: 1px solid var(--line);
+  }
+  :is(#lab[data-mode="split"], .docs) .labbar {
+    padding-right: 7px;
+  }
+  :is(#lab[data-mode="split"], .docs) #siteHead {
+    flex: 0 1 auto;
+    width: auto;
+    min-width: 0;
+    padding-inline: 12px;
+  }
+  #roadmapToggle svg {
+    transform: rotate(90deg);
+  }
+  :is(#lab[data-mode="split"], .docs) #brand {
+    margin-left: 6px;
+  }
+  :is(#lab[data-mode="split"], .docs) #siteSections {
+    margin-left: -2px;
+  }
+}
+@media (width <= 680px) {
+  :is(#lab[data-mode="split"], .docs) #siteHead {
+    padding: 0 5px 0 10px;
+  }
+}
+/* Two rows on phones */
+@media (width <= 560px) {
+  :is(#lab[data-mode="split"], .docs) {
+    --header-height: 84px;
+  }
+  :is(#lab[data-mode="split"], .docs) .labbar {
+    display: grid;
+    grid-template: 44px 40px / auto 1fr auto;
+    column-gap: 7px;
+    padding: 0 10px;
+  }
+  :is(#lab[data-mode="split"], .docs) #siteHead {
+    display: contents;
+  }
+  :is(#lab[data-mode="split"], .docs) #brand {
+    grid-area: 1 / 1;
+    justify-self: start;
+  }
+  :is(#lab[data-mode="split"], .docs) #topTools {
+    grid-area: 1 / 2 / auto / -1;
+  }
+  :is(#lab[data-mode="split"], .docs) #siteSections {
+    grid-area: 2 / 1 / auto / 3;
+  }
+  :is(#lab[data-mode="split"], .docs) #roadmapToggle {
+    grid-area: 2 / 3;
+  }
+  #siteMenu {
+    top: 42px;
+  }
+}
+@media (width <= 390px) {
+  #topTools {
+    gap: 0;
+  }
+  :is(#lab, .docs) #topTools #paletteButton {
+    width: 28px;
+    min-width: 28px;
+    padding: 0;
+    justify-content: center;
+  }
+}
+#lab[aria-busy="true"] :is(.labbar :not(#siteHead, #brand), #bench > *) {
+  visibility: hidden;
+}
+/* Account dialog */
+#lab #account .account {
+  width: min(360px, 100vw - 26px);
+  font-size: 13px;
+}
+#lab #account .account-title h2 {
+  font-size: 16px;
+  font-weight: 500;
+}
+#lab #account .account-title .close {
+  margin-right: -6px;
+}
+#lab #account .account label {
+  margin-top: 14px;
+}
+#lab #account .account input:not([type="checkbox"]) {
+  height: 36px;
+  margin: 6px 0 0;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--fill);
+}
+#lab #account .account input:not([type="checkbox"]):focus {
+  background: var(--fill-strong);
+}
+#lab #account .account small {
+  display: block;
+  margin-top: 6px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+#lab #account .account form .actions {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 4px;
+}
+#lab #account .account form .actions button {
+  justify-content: center;
+  height: 36px;
+  border: 0;
+  border-radius: 8px;
+  font-size: 13px;
+  text-align: center;
+  text-decoration: none;
+}
+#lab #account .account form .action {
+  background: var(--accent-fill);
+  color: var(--on-accent);
+  font-weight: 500;
+}
+#lab #account .account form .plain {
+  color: var(--muted);
+}
+#lab #account .account form .plain:hover {
+  color: var(--text);
+}

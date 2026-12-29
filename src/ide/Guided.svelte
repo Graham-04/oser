@@ -54,7 +54,7 @@
   </div>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex (Allow keyboard scrolling within this pane.) -->
   <div id="stepText" class="prose" tabindex="0" bind:this={text}>
-    <div class="eyebrow">Step {s.step + 1} of {steps.length} <b>·</b> {label(s.page)}</div>
+    <div class="eyebrow">Step {s.step + 1} of {steps.length} in {label(s.page).toLowerCase()}</div>
     {@html current.content}
   </div>
   <div id="walkTools">

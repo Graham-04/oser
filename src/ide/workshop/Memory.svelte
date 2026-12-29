@@ -1,4 +1,5 @@
 <script>
+  import Dropdown from "../../components/Dropdown.svelte";
   import { onMount, untrack, tick } from "svelte";
   import { starters } from "../../../lab/workspaces.js";
   import { runCases, programFrom } from "./runner.js";
@@ -105,18 +106,19 @@
 
 <div class="traceBar">
   <div class="toolRow traceSource">
-    <select
-      aria-label="Trace program"
+    <Dropdown
+      label="Trace program"
       disabled={running}
       value={sample ? "demo" : "source"}
-      onchange={(e) => {
-        sample = e.currentTarget.value === "demo";
+      options={[
+        { value: "source", label: "My main.c", disabled: editor.lang !== "c" },
+        { value: "demo", label: "Pointer demo" },
+      ]}
+      onchange={(program) => {
+        sample = program === "demo";
         trace();
       }}
-    >
-      <option value="source" disabled={editor.lang !== "c"}>My main.c</option>
-      <option value="demo">Pointer demo</option>
-    </select>
+    />
     {#if running}
       <button class="outline" onclick={() => controller.abort()}>Stop</button>
     {:else}
@@ -163,7 +165,7 @@
     <div class="toolRow tracePosition">
       <span>Step {step + 1} of {frames.length}</span>
       <button class="push" title="Show in editor" onclick={showSource}>
-        {visible ? "" : "Show "}{sample ? "demo.c" : "main.c"} · Line {frame.line}
+        {visible ? "" : "Show "}{sample ? "demo.c" : "main.c"}, line {frame.line}
       </button>
     </div>
   {/if}
@@ -174,16 +176,16 @@
     <div class="objects">
       {#each ["locals", "heap"] as group}
         <div class="memoryGroup">
-          <h3>{group === "locals" ? "Stack · main" : "Heap"}</h3>
+          <h3>{group === "locals" ? "Stack (main)" : "Heap"}</h3>
           {#each frame?.[group] || [] as row}
             <div
               class="object"
               class:changed={changed(row, group)}
-              title={row.type + " · " + row.size + " B · " + hex(row.address)}
+              title={row.type + ", " + row.size + " B at " + hex(row.address)}
             >
               <div>
                 <strong>{row.name === "@" ? hex(row.address) : row.name}</strong><small>
-                  {row.name !== "@" ? row.type + " · " : ""}{row.size} B
+                  {row.name !== "@" ? row.type + ", " : ""}{row.size} B
                 </small>
               </div>
               <code class:bad={row.type === "freed"}>

@@ -12,7 +12,9 @@
   } from "./bookNavigation.js";
 
   let { session, shelf, request, consumed } = $props();
-  const key = untrack(() => session.key);
+  // The prop is already empty by the time a closed book cleans up.
+  const opened = untrack(() => session);
+  const key = opened.key;
   const lifecycle = new AbortController();
   const { signal } = lifecycle;
   let container, pages, pageInput, root;
@@ -50,7 +52,7 @@
     saveTimer = setTimeout(save, 350);
   }
   function save() {
-    if (!session.discard && session.page) void shelf.remember(key, session.page).catch(() => {});
+    if (!opened.discard && opened.page) void shelf.remember(key, opened.page).catch(() => {});
   }
   onMount(() => {
     root = container.closest("#bookView");
@@ -163,7 +165,7 @@
     panel = "";
     notice = "";
     if (!target) {
-      notice = locator + " · No matching page found. Try Contents or Find.";
+      notice = locator + ": No matching page found. Try Contents or Find.";
       toc = !!outline.length;
       return;
     }
@@ -172,7 +174,7 @@
     else go(target.page);
     if (target.method === "estimate")
       notice =
-        locator + " · This PDF has no verified page numbers. Use Pages to match the printed copy.";
+        locator + ": This PDF has no verified page numbers. Use Pages to match the printed copy.";
   }
   async function choose(row) {
     const id = ++navigation;
@@ -535,7 +537,7 @@
       </button>
     {/if}
     {#if current}<button class="cite" title="Return to citation" onclick={() => follow(current)}>
-        {key} · {current}
+        {key}, {current}
       </button>{/if}
   </div>
 {/if}
@@ -666,7 +668,7 @@
   }
   .find span {
     flex: none;
-    font-size: 11px;
+    font-size: 12px;
   }
   .body {
     display: flex;
@@ -752,14 +754,14 @@
     margin-top: 4px;
   }
   .entries button span {
-    font: 11px var(--mono);
+    font: 12px var(--mono);
     color: var(--muted);
   }
   .location {
     border-top: 1px solid var(--line);
     border-bottom: 0;
     padding: 2px 8px;
-    font-size: 11.5px;
+    font-size: 12px;
   }
   .location button {
     height: 24px;
@@ -803,7 +805,7 @@
     }
     .bookBar,
     .bookBar input {
-      font-size: 11px;
+      font-size: 12px;
     }
     .paging input {
       width: 33px;

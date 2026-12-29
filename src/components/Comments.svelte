@@ -88,7 +88,7 @@
         placeholder="Ask a question or share an observation about this exercise."
         bind:value={text}></textarea>
       <div class="comment-tools">
-        <small>Public as @{user.username} · {text.length}/2,000</small><button
+        <small>Public as @{user.username}, {text.length}/2,000</small><button
           class="action"
           disabled={busy || loading || !text.trim()}
         >
@@ -115,7 +115,7 @@
   {#each comments as c (c.id)}
     <div class="comment">
       <strong>@{c.username}</strong>{#if c.moderator}<small>
-          · Moderator
+          Moderator
         </small>{/if}
       <time datetime={new Date(c.created * 1000).toISOString()}>
         {new Date(c.created * 1000).toLocaleString()}

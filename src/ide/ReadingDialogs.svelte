@@ -9,10 +9,10 @@
 </script>
 
 <dialog id="libraryDialog" class="labDialog" aria-label="Roadmap">
-  <div id="library">
+  <div id="library" class:steps={s.library === "steps"}>
     {#if s.library === "steps"}
       <div class="refBar">
-        <strong>{label(s.page)} · Steps</strong><button
+        <strong>{label(s.page)} steps</strong><button
           aria-label="Close steps"
           onclick={() => s.closeDialogs()}
         >

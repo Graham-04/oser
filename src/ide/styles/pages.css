@@ -1,0 +1,143 @@
+/* Pages read beside the editor: project overviews, topics, career paths and guides. */
+#lab .prose a {
+  text-decoration-color: color-mix(in srgb, currentColor 40%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 3px;
+}
+#lab .prose a:hover {
+  text-decoration-color: currentColor;
+}
+/* The header lines up with the text below, at the height every view shares. */
+#lab #siteBack {
+  height: 40px;
+  min-height: 40px;
+  padding: 0 8px;
+  border: 0;
+}
+#lab #siteBack #sitePrevious {
+  padding-left: 4px;
+}
+#lab #splitPaper p.trail {
+  margin: 0 0 4px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 18px;
+}
+#lab #splitPaper .trail a {
+  color: inherit;
+  text-decoration: none;
+}
+#lab #splitPaper .trail a:hover {
+  color: var(--text);
+}
+#lab #splitPaper h2 {
+  margin: 28px 0 8px;
+  font-size: 15px;
+}
+#lab #splitPaper small {
+  color: var(--muted);
+  font-size: 12px;
+}
+/* A title that is a link looks like a title until it is pointed at. */
+#lab #splitPaper :is(h2, .exerciseList > li) > a {
+  color: var(--text);
+  text-decoration: none;
+}
+#lab #splitPaper :is(h2, .exerciseList > li) > a:hover {
+  text-decoration: underline;
+}
+#lab #splitPaper h2 + p {
+  margin-top: 0;
+}
+#lab #splitPaper p + small {
+  display: block;
+  margin-top: -4px;
+  line-height: 18px;
+}
+/* Exercises, numbered the way the roadmap numbers them. */
+#lab #splitPaper .exerciseList {
+  margin: 12px 0 20px;
+  padding: 0;
+  list-style: none;
+  counter-reset: exercise;
+}
+#lab #splitPaper .exerciseList > li {
+  position: relative;
+  margin: 0 0 14px;
+  padding: 0;
+  color: var(--muted);
+  font-size: var(--text-ui);
+  line-height: 20px;
+}
+#lab #splitPaper ol.exerciseList > li {
+  padding-left: 28px;
+}
+#lab #splitPaper ol.exerciseList > li::before {
+  content: counter(exercise);
+  counter-increment: exercise;
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: var(--selected);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+#lab #splitPaper ol.exerciseList > li:has(> a[aria-current])::before {
+  background: var(--accent-fill);
+  color: var(--on-accent);
+}
+#lab #splitPaper .exerciseList > li > a {
+  font-size: var(--text-read);
+  font-weight: 500;
+}
+#lab #splitPaper .exerciseList code {
+  padding: 0;
+  background: none;
+  color: inherit;
+}
+/* Topics by area */
+#lab #splitPaper .area ul {
+  margin: 0 0 8px 16px;
+  padding: 0;
+  list-style: none;
+}
+#lab #splitPaper .area li {
+  margin: 0;
+  padding: 0;
+}
+#lab #splitPaper .area li a {
+  display: block;
+  padding: 3px 0;
+  color: var(--soft);
+  text-decoration: none;
+}
+#lab #splitPaper .area li a:hover {
+  color: var(--text);
+  text-decoration: underline;
+}
+#lab #splitPaper .experiment {
+  margin: 16px 0;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--raised);
+}
+#lab #splitPaper .experiment p {
+  margin: 4px 0 0;
+}
+#lab #splitPaper .area > summary small {
+  align-self: center;
+}
+/* Many links in a row read as text, with only the underline to mark them. */
+#lab #splitPaper .prepare a {
+  color: var(--soft);
+}
+#lab #splitPaper .prepare a:hover {
+  color: var(--text);
+}

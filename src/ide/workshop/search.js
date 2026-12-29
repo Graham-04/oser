@@ -13,11 +13,11 @@ function score(text, word) {
   return 16 + last - first - word.length + first / 100;
 }
 
-export function search(rows, query, kind = "All") {
+// Scattered letters are a last resort, for when no name or word matches.
+export function search(rows, query) {
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   const matches = [];
   for (const row of rows) {
-    if (kind !== "All" && row.kind !== kind) continue;
     const title = row.title.toLowerCase();
     const context = (
       row.kind +
@@ -26,16 +26,20 @@ export function search(rows, query, kind = "All") {
       " " +
       (row.keywords || "")
     ).toLowerCase();
-    let rank = 0;
-    for (const word of words)
-      rank += Math.min(
+    let rank = 0,
+      loose = false;
+    for (const word of words) {
+      const best = Math.min(
         row.slug === word ? 0 : score(title, word),
         context.includes(word) ? 9 : Infinity,
       );
-    if (isFinite(rank)) matches.push({ rank, row });
+      rank += best;
+      loose ||= best >= 16;
+    }
+    if (isFinite(rank)) matches.push({ rank, loose, row });
   }
-  return matches
+  const close = matches.filter((m) => !m.loose);
+  return (close.length ? close : matches)
     .sort((a, b) => a.rank - b.rank)
-    .slice(0, 80)
     .map((m) => m.row);
 }

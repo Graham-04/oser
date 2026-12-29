@@ -2,15 +2,23 @@ import { marked } from "marked";
 import { resolve, slug } from "./curriculum";
 
 // Keep semantic column headers and copy their text to narrow-screen row labels.
+// Only tables with sentences in them need those. Short cells fit at any width.
 function labelCells(table: string) {
   const labels = [...table.matchAll(/<th>(.*?)<\/th>/gs)].map((m) =>
     m[1].replace(/<[^>]+>/g, ""),
   );
+  const long = [...table.matchAll(/<td>(.*?)<\/td>/gs)].some(
+    (m) => m[1].replace(/<[^>]+>/g, "").length > 40,
+  );
+  const semantic = table.replaceAll("<th>", '<th scope="col">');
+  if (!long) return semantic;
   let i = 0;
-  return table.replaceAll("<th>", '<th scope="col">').replace(/<td>/g, () => {
-    const text = labels[i++ % labels.length];
-    return `<td><span class="cell-label" aria-hidden="true">${text}</span>`;
-  });
+  return semantic
+    .replace("<table>", '<table class="long">')
+    .replace(/<td>/g, () => {
+      const text = labels[i++ % labels.length];
+      return `<td><span class="cell-label" aria-hidden="true">${text}</span>`;
+    });
 }
 
 export function html(file: string, source: string) {

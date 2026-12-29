@@ -1,3 +1,4 @@
+import { keyText } from "./keys.js";
 import { manualPage } from "../../../lab/workspaces.js";
 export function attachManual(session) {
   const {
@@ -106,7 +107,7 @@ export function attachManual(session) {
         {
           className: "cm-man-reference",
           attributes: { role: "link", "data-man": reference },
-          title: "Open " + reference + " · Ctrl+O to go back",
+          title: "Open " + reference + ". " + keyText("Ctrl+O") + " to go back",
         },
       );
     }

@@ -217,7 +217,7 @@ export function instrument(source) {
 export const hex = (n) => "0x" + n.toString(16).padStart(8, "0");
 export function display(type, bytes) {
   if (type === "freed") return "Released";
-  if (!bytes) return "—";
+  if (!bytes) return "-";
   const data = new DataView(
     Uint8Array.from(bytes.match(/../g), (s) => parseInt(s, 16)).buffer,
   );
@@ -279,11 +279,12 @@ export function decode(stderr) {
           block.bytes.length >= offset * 2 + 8
         )
           item.target +=
-            " · " +
+            " (" +
             display(
               item.type.slice(0, -1),
               block.bytes.slice(offset * 2, offset * 2 + 8),
-            );
+            ) +
+            ")";
       } else if (releases.has(address)) item.target = "freed";
     }
   }

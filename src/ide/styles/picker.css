@@ -1,0 +1,119 @@
+/* Quick open and the other short lists. They share the command palette's
+   measurements, so icons start 16px in and text 42px in. */
+#picker[open] {
+  display: flex;
+  flex-direction: column;
+  width: min(560px, calc(100vw - 24px));
+  max-width: none;
+  max-height: min(440px, 80dvh);
+  margin: 10dvh auto auto;
+  padding: 0;
+  border-radius: 12px;
+  overflow: hidden;
+}
+#picker svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+#picker :is(#pickerSearch, #pickerHead) {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 10px;
+  height: 48px;
+  padding: 0 16px;
+}
+#picker :is(#pickerSearch, #pickerHead)[hidden] {
+  display: none;
+}
+#pickerHead {
+  justify-content: space-between;
+}
+#pickerTitle {
+  font-size: 15px;
+  font-weight: 500;
+}
+#picker #pickerQuery {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font:
+    15px Geist,
+    system-ui,
+    sans-serif;
+}
+#pickerQuery::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+#pickerList {
+  min-height: 0;
+  padding: 0 6px 6px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scroll-padding-block: 6px;
+  outline: none;
+}
+#pickerList button {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  gap: 10px;
+  width: 100%;
+  height: auto;
+  min-height: 36px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: none;
+  color: var(--text);
+  font-size: 13px;
+  line-height: 20px;
+  text-align: left;
+  white-space: normal;
+}
+/* One highlight, moved by the pointer or the arrow keys. */
+#pickerList [aria-selected="true"] {
+  background: var(--fill);
+}
+#pickerList button > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#pickerList small {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#pickerList [aria-selected="true"] small {
+  color: var(--soft);
+}
+#pickerList .check {
+  margin-left: auto;
+}
+#pickerList .error {
+  color: var(--danger);
+}
+#pickerList .warning {
+  color: var(--warning);
+}
+/* A message can run long, so its place in the file stays whole beside it. */
+#picker:is([data-kind="problems"], [data-kind="lineIssues"]) small {
+  flex: none;
+  max-width: 40%;
+  margin-left: auto;
+}
+#pickerList p {
+  margin: 0;
+  padding: 8px 10px;
+  color: var(--muted);
+  font-size: 13px;
+}

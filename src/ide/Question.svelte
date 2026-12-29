@@ -65,7 +65,7 @@
     <div class="feedback" bind:this={feedback}>
       {#if options.length}
         <strong role="status" class:correct={answer === card.answer}>
-          {answer === card.answer ? "Correct" : "Incorrect · Added to Needs practice"}
+          {answer === card.answer ? "Correct" : "Incorrect. Added to Needs practice"}
         </strong>
       {/if}
       <h3>{card.explanation ? "Expected answer" : "Answer and explanation"}</h3>
@@ -101,33 +101,34 @@
   .questionHead, .advance, .ratings {
     display:flex; gap:6px 10px; align-items:center; flex-wrap:wrap; justify-content:space-between;
   }
-  .questionHead { color:var(--accent-text); font-size:13px; font-weight:550; }
+  .questionHead { color:var(--accent-text); font-size:13px; font-weight:500; }
   .questionHead span {flex:1 1 130px}
   .save {font-size:12px; color:var(--link); padding:0 3px}
   .save[aria-pressed="true"] {color:var(--green)}
-  .question h2 { margin:14px 0 18px; font-size:17px; color:var(--text); line-height:1.45; }
+  .question h2 { margin:14px 0 18px; font-size:var(--text-page); color:var(--text); line-height:1.45; }
   .option, textarea, .ratings button {
-    background:var(--panel); border:1px solid var(--border); min-height:36px;
+    background:var(--fill); border:0; min-height:36px;
   }
   .option, textarea {
     text-align:left; width:100%; padding:11px 12px; height:auto; white-space:normal;
-    justify-content:flex-start; align-items:baseline; margin:0 0 10px; line-height:1.5;
+    justify-content:flex-start; align-items:baseline; margin:0 0 10px; font-size:var(--text-read); line-height:1.5;
     color:var(--text); border-radius:6px;
   }
-  .option span {color:var(--muted); font:600 12px var(--mono); margin-right:3px;}
+  .option span {color:var(--muted); font:600 12px Geist, system-ui, sans-serif; margin-right:3px;}
   .option:disabled { opacity:1; cursor:default; }
-  .option.right { border-color:var(--green); color:var(--green); }
-  .option.wrong { border-color:var(--accent-text); }
+  .option:hover:enabled, .ratings button:hover { background:var(--fill-strong); }
+  .option.right { background:color-mix(in srgb, var(--green) 12%, transparent); color:var(--green); }
+  .option.wrong { background:color-mix(in srgb, var(--danger) 12%, transparent); color:var(--danger); }
   textarea {resize:vertical; font:inherit; display:block;}
   .advance { color:var(--muted); font-size:13px; margin:16px 0; }
   .ratings button {flex:1; color:var(--text); font-size:13px; padding:0 9px}
-  .primary {color:var(--accent-text); background:var(--warm); padding:0 12px; height:36px; font-size:13px;}
+  .primary {color:var(--accent-text); background:var(--fill-strong); padding:0 12px; height:36px; font-size:13px;}
   .feedback {margin:18px 0 0; padding:14px 0; border-block:1px solid var(--line);}
   .feedback > strong { color:var(--accent-text); }
   .feedback > strong.correct {color:var(--green);}
   .feedback h3 {color:var(--text); margin:14px 0 0; font-size:14px;}
   .feedback h3:first-child {margin-top:0}
-  .mistake {border-left:2px solid var(--border); padding-left:10px; color:var(--soft); font-size:13px;}
-  .context, .feedback details {font-size:13px; line-height:1.65;}
+  .mistake {color:var(--soft);}
+  .context, .feedback details {line-height:1.6;}
   .context summary, .feedback summary {color:var(--link); cursor:pointer;}
 </style>

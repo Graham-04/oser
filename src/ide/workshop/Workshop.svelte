@@ -1,10 +1,14 @@
 <script>
   import { onMount } from "svelte";
+  import Palette from "./Palette.svelte";
   let { studio } = $props();
   let modal;
-  function close() {
-    modal.close();
-    studio.paletteOpen = false;
+  // The shortcut that opens the palette also closes it.
+  function onkeydown(e) {
+    if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      modal.close();
+    }
   }
   onMount(() => {
     modal.showModal();
@@ -16,14 +20,8 @@
   class="workshop labDialog palette"
   aria-label="Command palette"
   bind:this={modal}
+  {onkeydown}
   onclose={() => (studio.paletteOpen = false)}
 >
-  {#await import("./Palette.svelte")}
-    <p class="pad">Loading…</p>
-  {:then module}
-    {@const Palette = module.default}
-    <Palette {studio} {close} />
-  {:catch problem}
-    <p class="pad" role="alert">{problem.message}</p>
-  {/await}
+  <Palette {studio} close={() => modal.close()} />
 </dialog>

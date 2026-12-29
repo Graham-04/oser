@@ -21,37 +21,56 @@ const catalog = {
   ordered: Object.keys(pages).filter((path) => pages[path].thread),
 };
 
-test("all seven Unix command suites match current exercise routes", () => {
-  const combined = suite("/unix/command-suite/");
-  assert.equal(combined.length, 7);
-  for (const item of combined) {
-    const [command, ...args] = parseArgs(item.args);
-    const route = "/unix/" + command + "/";
-    assert.ok(pages[route]?.thread);
-    assert.ok(
-      suite(route).some(
-        (test) =>
-          JSON.stringify(parseArgs(test.args)) === JSON.stringify(args) &&
-          test.stdout === item.stdout,
-      ),
-    );
-  }
+test("the final Unix exercise dispatches every command with its own inputs", () => {
+  const cases = suite("/unix/command-suite/");
+  assert.deepEqual(cases.map(({ args }) => parseArgs(args)), [
+    ["echo", "hello"],
+    ["cat"],
+    ["wc"],
+    ["hexdump"],
+    ["head", "2", "colors.txt"],
+    ["cp", "source.txt", "backup.txt"],
+    ["grep", "re"],
+  ]);
+  assert.equal(cases[1].stdin, "red\nblue\n");
+  assert.equal(cases[2].stdout, "1 2 9\n");
+  assert.equal(cases[4].files["colors.txt"], "red\nblue\ngreen\n");
+  assert.equal(cases[5].checkFile, "backup.txt");
   assert.deepEqual(suite("/unix/tests/"), []);
-  for (const test of suite("/unix/echo/")) {
-    assert.equal(test.stdout, parseArgs(test.args).join(" ") + "\n");
-    assert.equal(
-      verdict(test, { ...test, stdout: test.stdout.slice(0, -1) }),
-      false,
-    );
-    assert.equal(verdict(test, { ...test, stderr: "diagnostic" }), false);
-    assert.equal(verdict(test, { ...test, code: 1 }), false);
-  }
-  const cp = suite("/unix/cp/").at(-1);
-  assert.equal(verdict(cp, { ...cp, file: null }), false);
-  assert.equal(verdict(cp, { ...cp, file: cp.files["source.txt"] }), true);
 });
 
-test("search ranks exercises by exact slug, filters by kind and accepts skipped letters", () => {
+test("unregistered exercise slugs only use authored checks", () => {
+  const check = { name: "Read input", stdin: "hello", stdout: "hello" };
+  const routes = [
+    "/unix/missing/",
+    "/unix/constructor/",
+    "/unix/toString/",
+    "/cpu/echo/",
+  ];
+  const expected = [{ ...check, args: "", stderr: "", code: 0 }];
+  for (const route of routes) {
+    assert.deepEqual(suite(route), [], route);
+    assert.deepEqual(suite(route, [check]), expected, route);
+  }
+});
+
+test("a Workshop verdict rejects missing files and exact-output mismatches", () => {
+  const echo = suite("/unix/echo/").find(({ args }) => args === 'a "" b');
+  const result = { stdout: "a  b\n", stderr: "", code: 0 };
+  assert.equal(verdict(echo, result), true);
+  assert.equal(verdict(echo, { ...result, stdout: "a b\n" }), false);
+  assert.equal(verdict(echo, { ...result, stdout: "a  b" }), false);
+  assert.equal(verdict(echo, { ...result, stderr: "diagnostic" }), false);
+  assert.equal(verdict(echo, { ...result, code: 1 }), false);
+
+  const copy = suite("/unix/cp/").find(({ files }) => files["source.txt"] === "");
+  const copied = { stdout: "", stderr: "", code: 0, file: "" };
+  assert.equal(verdict(copy, copied), true);
+  assert.equal(verdict(copy, { ...copied, file: null }), false);
+  assert.equal(verdict(copy, { ...copied, file: "\0" }), false);
+});
+
+test("search ranks exercises by exact slug and accepts skipped letters", () => {
   const rows = [
     { kind: "Man", title: "echo(1)", detail: "" },
     {
@@ -63,10 +82,13 @@ test("search ranks exercises by exact slug, filters by kind and accepts skipped 
     { kind: "Command", title: "Memory visualizer", detail: "" },
     { kind: "Note", title: "Notes", detail: "", keywords: "word count" },
   ];
-  assert.equal(search(rows, "echo")[0], rows[1]);
-  assert.deepEqual(search(rows, "ECHO", "Man"), [rows[0]]);
+  assert.deepEqual(search(rows, "ECHO"), [rows[1], rows[0]]);
   assert.deepEqual(search(rows, "memviz"), [rows[2]]);
-  assert.deepEqual(search(rows, "word count"), [rows[3]]);
+  assert.deepEqual(search(rows, "  WORD   count "), [rows[3]]);
+  assert.deepEqual(search(rows, "word missing"), []);
+  const fuzzy = { kind: "Note", title: "Each choice", detail: "" };
+  assert.deepEqual(search([fuzzy], "echo"), [fuzzy]);
+  assert.deepEqual(search([fuzzy, ...rows], "echo"), [rows[1], rows[0]]);
 });
 
 test("C probes respect shadowing, initialization, argument evaluation and literal text", () => {
@@ -103,7 +125,7 @@ test("Wasm trace decoding preserves stderr and identifies live and freed pointer
   const { frames, errors } = decode("keep\n" + trace);
   assert.equal(errors, "keep\n");
   assert.equal(frames[0].locals[1].target, "count");
-  assert.equal(frames[0].locals[2].target, "heap + 4 · 12");
+  assert.equal(frames[0].locals[2].target, "heap + 4 (12)");
   assert.equal(frames[1].locals[0].target, "freed");
   assert.equal(frames[2].locals[0].value, "NULL");
   assert.equal(display("int", "ffffffff"), "-1");

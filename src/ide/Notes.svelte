@@ -1,6 +1,7 @@
 <script lang="ts">
   import { tick, untrack } from "svelte";
   import { noteEditor } from "./editor/note-editor.js";
+  import Dropdown from "../components/Dropdown.svelte";
   import Icon from "./Icon.svelte";
   import type { Studio } from "./studio.svelte";
   import { snippet } from "./workshop/links.js";
@@ -13,7 +14,7 @@
   const current = untrack(() => ({
     id: studio.page.thread,
     title: studio.page.title,
-    context: studio.project.label + " · " + label(studio.page),
+    context: studio.project.label + ", " + label(studio.page).toLowerCase(),
   }));
   let selected = $state(current);
   let own = $derived(selected.id === current.id);
@@ -30,13 +31,18 @@
   let target = $derived(
     studio.catalog.ordered.find((path) => studio.catalog.pages[path].thread === selected.id),
   );
+  const exercises = untrack(() =>
+    studio.catalog.ordered.map((path) => ({
+      value: path,
+      label: studio.catalog.pages[path].title,
+    })),
+  );
   const renderer = () => import("./workshop/Markdown.svelte");
   function embed() {
     const ide = studio.editor;
     writer.insert(snippet(ide.editor.getSelection() || ide.source, ide.lang));
   }
   function insertLink(path: string) {
-    if (!path) return;
     linking = false;
     writer.insert("[[" + path.slice(1, -1) + "]]");
   }
@@ -169,16 +175,15 @@
     {/if}
   </div>
   {#if linking}
-    <select
-      class="insertLink"
-      aria-label="Choose an exercise to link"
-      onchange={(e) => insertLink(e.currentTarget.value)}
-    >
-      <option value="">Choose exercise…</option>
-      {#each studio.catalog.ordered as path}<option value={path}>
-          {path.slice(1, -1)} · {studio.catalog.pages[path].title}
-        </option>{/each}
-    </select>
+    <div class="insertLink">
+      <Dropdown
+        label="Choose exercise"
+        search
+        options={exercises}
+        value={undefined}
+        onchange={insertLink}
+      />
+    </div>
   {/if}
   <div id="noteText" hidden={preview} bind:this={sheet}></div>
   {#if preview}

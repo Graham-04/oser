@@ -1,4 +1,6 @@
 export const icons = {
+  error: "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M9 9l6 6M15 9l-6 6",
+  warning: "M12 4 3 20h18z M12 10v4M12 17v.1",
   expand: "M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5",
   quiz: "M9 5h10v16H5V5h4 M9 3h6v4H9z M9 14l2 2 4-5",
   trace:
@@ -9,6 +11,9 @@ export const icons = {
   link: "M10 13a5 5 0 0 0 7 0l4-4a5 5 0 0 0-7-7l-2 2M14 11a5 5 0 0 0-7 0l-4 4a5 5 0 0 0 7 7l2-2",
   directory: "M4 6h16M4 12h16M4 18h16",
   map: "m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3z M9 3v15M15 6v15",
+  book: "M12 6c-3-2-7-2-10-1v14c3-1 7-1 10 1 3-2 7-2 10-1V5c-3-1-7-1-10 1v14",
+  compass:
+    "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18z M15.5 8.5l-2 5-5 2 2-5z",
   talk: "M4 4h16v12H9l-5 4z M8 9h8M8 12h4",
   external: "M8 5H4v15h15v-5M12 4h8v8M20 4 10 14",
   left: "M15 6l-6 6 6 6",

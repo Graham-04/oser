@@ -1,0 +1,626 @@
+/* Settings */
+#settings h2 {
+  font-size: var(--text-page);
+  font-weight: 500;
+}
+#settings h2 svg {
+  display: none;
+}
+#settings :is(header) {
+  border-color: transparent;
+}
+#settings :is(b) {
+  font-weight: 500;
+}
+/* Settings: options in one tab, shortcuts in the other. Both tabs share one size, so switching never jumps. */
+#settings {
+  width: min(600px, 96vw);
+  height: min(520px, 92dvh);
+  border-radius: 12px;
+  font:
+    13px/20px Geist,
+    system-ui,
+    sans-serif;
+}
+#settings #settingsForm {
+  overflow: hidden;
+}
+#settings button {
+  border: 0;
+  border-radius: 6px;
+  font:
+    400 13px Geist,
+    system-ui,
+    sans-serif;
+}
+#settings svg {
+  width: 16px;
+  height: 16px;
+  stroke-width: 1.6;
+}
+#settings .setTop {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 12px 8px;
+}
+#settings .setTop [role="tablist"] {
+  display: flex;
+  gap: 2px;
+}
+#settings .setTop [role="tab"] {
+  height: 28px;
+  padding: 0 10px;
+  background: none;
+  color: var(--muted);
+}
+#settings .setTop [role="tab"]:hover {
+  color: var(--text);
+}
+#settings .setTop [role="tab"][aria-selected="true"] {
+  background: var(--fill);
+  color: var(--text);
+}
+#settings .close {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: none;
+  color: var(--muted);
+}
+#settings .close:hover {
+  color: var(--text);
+}
+#settings .setBody {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 20px 20px;
+  scrollbar-width: thin;
+}
+#settings #editorSet {
+  padding: 0 12px 12px;
+}
+/* Related options share a surface. Lines separate them and an indent marks a dependent option. */
+#settings .setGroup {
+  border-radius: 10px;
+  background: light-dark(#0000000a, #ffffff0a);
+}
+#settings .setGroup .setRow {
+  margin: 0 12px;
+}
+#settings .setGroup :is(.setRow + .setRow, #vimSet .setRow) {
+  border-top: 1px solid var(--fill);
+}
+#settings .setGroup .setRow.sub {
+  margin-left: 28px;
+}
+#settings .setTop [role="tab"]:focus-visible {
+  outline: 1px solid var(--muted);
+  outline-offset: -1px;
+}
+#settings .setBody h3 {
+  margin: 16px 12px 6px;
+  color: var(--muted);
+  font:
+    400 12px/18px Geist,
+    system-ui,
+    sans-serif;
+}
+#settings .setRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 36px;
+  color: var(--text);
+  font-size: 13px;
+}
+#settings label.setRow {
+  cursor: pointer;
+}
+#settings .setRow small {
+  display: block;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+#settings .setRow:has(small) {
+  padding: 6px 0;
+}
+#settings #editorSet > h3:first-child {
+  margin-top: 4px;
+}
+#settings .setRow input[role="switch"] {
+  position: relative;
+  flex: none;
+  appearance: none;
+  width: 30px;
+  height: 18px;
+  margin: 0;
+  border: 0;
+  border-radius: 9px;
+  background: var(--fill-strong);
+  cursor: pointer;
+}
+#settings .setRow input[role="switch"]::before {
+  content: "";
+  position: absolute;
+  inset: 2px auto auto 2px;
+  width: 14px;
+  height: 14px;
+  border: 0;
+  border-radius: 50%;
+  background: light-dark(#fff, #ababae);
+  transform: none;
+}
+#settings .setRow input[role="switch"]:checked {
+  background: var(--accent-fill);
+}
+#settings .setRow input[role="switch"]:checked::before {
+  left: 14px;
+  background: var(--on-accent);
+}
+#settings .setRow input[role="switch"]:focus-visible {
+  outline: 1px solid var(--gold);
+  outline-offset: 2px;
+}
+#settings .modes {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: 8px;
+  background: var(--fill);
+}
+#settings .modes label {
+  position: relative;
+  cursor: pointer;
+}
+#settings .modes input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+#settings .modes span {
+  display: block;
+  padding: 2px 12px;
+  border-radius: 6px;
+  color: var(--muted);
+}
+#settings .modes input:checked + span {
+  background: var(--fill-strong);
+  color: var(--text);
+}
+#settings .modes input:focus-visible + span {
+  outline: 1px solid var(--muted);
+}
+#settings .keyFind {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  padding: 0 12px 8px;
+}
+#settings .keyFind .field {
+  position: relative;
+  flex: 1;
+}
+#settings .keyFind .field > svg {
+  position: absolute;
+  left: 10px;
+  top: 8px;
+  color: var(--muted);
+  pointer-events: none;
+}
+#settings .keyFind input {
+  width: 100%;
+  height: 32px;
+  padding: 0 36px 0 34px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--fill);
+  color: var(--text);
+  font:
+    13px Geist,
+    system-ui,
+    sans-serif;
+}
+#settings .keyFind .field button {
+  position: absolute;
+  right: 2px;
+  top: 2px;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  background: none;
+  color: var(--muted);
+}
+#settings .keyFind .field button:hover {
+  color: var(--text);
+}
+#settings .keys summary {
+  margin: 16px 0 2px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  line-height: 18px;
+  list-style: none;
+  cursor: pointer;
+}
+#settings .keys details:first-child summary {
+  margin-top: 4px;
+}
+#settings .keys summary::-webkit-details-marker {
+  display: none;
+}
+#settings .keyRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 32px;
+}
+#settings .keyRow > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text);
+}
+#settings .keyRow small {
+  display: inline;
+  margin-left: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+#settings .keyRow > div {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+#settings .keyRow :is(.binding, kbd) {
+  height: 24px;
+  min-height: 0;
+  margin: 0;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--fill);
+  color: var(--text);
+  font:
+    12px/24px Geist,
+    system-ui,
+    sans-serif;
+}
+#settings .keyRow[data-action="protected"] kbd {
+  background: none;
+  color: var(--muted);
+}
+#settings .keyRow .binding:hover {
+  background: var(--fill-strong);
+}
+#settings .keyRow .addKey {
+  height: 24px;
+  min-width: 24px;
+  padding: 0 8px;
+  background: none;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 400;
+  opacity: 0;
+}
+#settings .keyRow .addKey.empty,
+#settings .keyRow:hover .addKey,
+#settings .keyRow .addKey:focus-visible {
+  opacity: 1;
+}
+#settings .keyRow .addKey:hover {
+  color: var(--text);
+}
+#settings .setFoot button {
+  height: 28px;
+}
+#settings .keys h4 {
+  margin: 12px 0 0;
+  color: var(--muted);
+  font:
+    400 12px/18px Geist,
+    system-ui,
+    sans-serif;
+}
+#settings .keys .fixed summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+  min-height: 32px;
+  color: var(--text);
+  font-size: 13px;
+}
+#settings .keys .fixed summary::after {
+  content: "";
+  width: 5px;
+  height: 5px;
+  margin-right: 8px;
+  border: solid var(--muted);
+  border-width: 0 1.25px 1.25px 0;
+  transform: rotate(-45deg);
+}
+#settings .keys .fixed[open] summary::after {
+  transform: rotate(45deg);
+}
+#settings .keys details:not(.fixed) + .fixed {
+  margin-top: 16px;
+}
+#settings .setFoot {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  padding: 8px 12px 8px 20px;
+  border-top: 1px solid var(--line);
+  justify-content: flex-end;
+}
+#lab button:not(:disabled),
+#settings button:not(:disabled) {
+  cursor: pointer;
+}
+#settings #settingsForm .setFoot button,
+#settings #settingsForm .keyRow .addKey.empty {
+  background: var(--fill);
+  color: var(--text);
+}
+#settings #settingsForm .setFoot button {
+  padding: 0 10px;
+}
+#settings #settingsForm .keyRow .addKey.empty {
+  color: var(--muted);
+}
+#settings #settingsForm :is(.setFoot button, .keyRow .addKey.empty):hover {
+  background: var(--fill-strong);
+  color: var(--text);
+}
+/* Vim options and conflicts. */
+#settings .setPane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+#settings .setRow > div:not(.modes) {
+  display: flex;
+  gap: 6px;
+}
+#settings .setRow input:not([role="switch"], [type="radio"]) {
+  width: auto;
+  height: 28px;
+  margin: 0;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--fill);
+  color: var(--text);
+  font:
+    13px Geist,
+    system-ui,
+    sans-serif;
+}
+#settings .setRow #leaderKey {
+  width: 32px;
+  text-align: center;
+}
+#settings .setRow input[type="number"] {
+  width: 76px;
+}
+#settings .setRow:has(:disabled) {
+  color: var(--muted);
+  cursor: default;
+}
+#settings .setRow input[role="switch"]:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+#settings :is(.keyRow small, #settingsNote).problem {
+  color: var(--danger);
+}
+#settings .setFoot span {
+  color: var(--muted);
+  font-size: 12px;
+  margin-right: auto;
+}
+#settings #settingsForm #bindingsLabel {
+  position: static;
+  width: auto;
+  height: auto;
+  padding: 0;
+  clip-path: none;
+  clip: auto;
+}
+/* The system font draws key symbols at a readable size; Geist's are tiny. */
+#settings #settingsForm .keyRow :is(.binding, kbd) {
+  font-family: -apple-system, system-ui, sans-serif;
+  letter-spacing: 0.5px;
+}
+/* Help: topics on the left, one at a time on the right. */
+dialog#about {
+  width: min(640px, 96vw);
+  height: min(400px, 92dvh);
+  max-height: none;
+  overflow: hidden;
+  border-radius: 12px;
+  font:
+    13px/20px Geist,
+    system-ui,
+    sans-serif;
+}
+dialog#about[open] {
+  display: flex;
+  flex-direction: column;
+}
+dialog#about form {
+  position: static;
+  flex: none;
+  justify-content: space-between;
+  padding: 12px 12px 8px 20px;
+  border: 0;
+  background: none;
+}
+dialog#about form h2 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 500;
+}
+dialog#about form .close {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  color: var(--muted);
+}
+dialog#about form .close:hover {
+  background: none;
+  color: var(--text);
+}
+dialog#about form svg {
+  width: 16px;
+  height: 16px;
+}
+dialog#about .aboutBody {
+  display: flex;
+  flex: 1;
+  gap: 12px;
+  min-height: 0;
+  padding: 0 0 0 12px;
+}
+#about #helpTabs {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 2px;
+  width: 116px;
+}
+#about #helpTabs button {
+  justify-content: flex-start;
+  flex: none;
+  height: 28px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--muted);
+  font:
+    400 13px Geist,
+    system-ui,
+    sans-serif;
+}
+#about #helpTabs button:hover {
+  color: var(--text);
+}
+#about #helpTabs button[aria-selected="true"] {
+  background: var(--fill);
+  color: var(--text);
+}
+#about #helpTabs button:focus-visible {
+  outline: 1px solid var(--muted);
+  outline-offset: -1px;
+}
+#about .aboutBody > [role="tabpanel"] {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: 0 20px 20px 8px;
+  border: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+#about .aboutBody > [role="tabpanel"]:focus-visible {
+  outline: none;
+}
+#about .helpList dl {
+  margin: 0;
+}
+#about .helpList dl > div {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr);
+  gap: 16px;
+  padding: 10px 0;
+  border-top: 1px solid var(--fill);
+}
+#about .helpList dl > div:first-child {
+  padding-top: 4px;
+  border-top: 0;
+}
+#about .helpList dt {
+  color: var(--text);
+  font-weight: 500;
+}
+#about .helpList dd {
+  margin: 0;
+  color: var(--muted);
+}
+#about .helpList b {
+  color: var(--text);
+  font-weight: 400;
+}
+#about .helpList :is(code, kbd) {
+  margin: 0;
+  padding: 1px 5px;
+  border: 0;
+  border-radius: 4px;
+  background: var(--fill);
+  color: var(--text);
+  font-size: 12px;
+}
+#about .helpList code {
+  font-family: var(--mono);
+}
+#about .helpList kbd {
+  font-family: Geist, system-ui, sans-serif;
+}
+#about #thirdParty details {
+  border: 0;
+  border-radius: 8px;
+  background: var(--fill);
+}
+#about #thirdParty summary span {
+  font-weight: 400;
+}
+#about #thirdParty h4:first-child {
+  margin-top: 4px;
+}
+@media (width <= 560px) {
+  dialog#about .aboutBody {
+    flex-direction: column;
+    padding: 0 12px;
+  }
+  #about #helpTabs {
+    flex-direction: row;
+    width: auto;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  #about .aboutBody > [role="tabpanel"] {
+    padding: 0 8px 16px;
+  }
+  #about .helpList dl > div {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+}
+#settings :is(#leader, #keyFilter) {
+  --dropdown-fill: var(--fill);
+  --dropdown-fill-hover: var(--fill-strong);
+}
+#settings #keyFilter {
+  display: flex;
+  align-items: center;
+}

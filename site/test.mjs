@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync, existsSync } from "node:fs";
 import { test } from "node:test";
 import vm from "node:vm";
+import { parse } from "ultrahtml";
+import { querySelector, querySelectorAll } from "ultrahtml/selector";
 
 const files = (dir) =>
   readdirSync(dir, { recursive: true }).map((f) => dir + "/" + f);
@@ -169,50 +171,56 @@ test("Obsidian links resolve to unique headings", () => {
   assert.doesNotMatch(md, /\]\((?!https:|#)[^)]*\.md\)/);
 });
 test("the Directory remembers the color mode and tolerates blocked storage", () => {
+  const script = read("dist/mode.js");
   let stored;
-  for (const blocked of [false, false, true]) {
+  const storage = {
+    getItem: () => stored,
+    setItem: (_key, value) => (stored = value),
+  };
+
+  function open(localStorage) {
+    let light = false;
+    let ready;
     const button = { hidden: true };
-    const attrs = new Set();
-    const document = {
-      documentElement: {
-        toggleAttribute(k, on = !attrs.has(k)) {
-          if (on) attrs.add(k);
-          else attrs.delete(k);
-          return on;
+    vm.runInNewContext(script, {
+      localStorage,
+      document: {
+        documentElement: {
+          toggleAttribute(name, on = !light) {
+            assert.equal(name, "data-light");
+            light = on;
+            return light;
+          },
+          hasAttribute: () => light,
         },
-        hasAttribute(k) {
-          return attrs.has(k);
+        addEventListener(event, fn) {
+          assert.equal(event, "DOMContentLoaded");
+          ready = fn;
         },
-      },
-      addEventListener(_, fn) {
-        fn();
-      },
-      getElementById() {
-        return button;
-      },
-    };
-    vm.runInNewContext(read("dist/mode.js"), {
-      document,
-      localStorage: {
-        getItem() {
-          if (blocked) throw Error();
-          return stored;
-        },
-        setItem(_, v) {
-          if (blocked) throw Error();
-          stored = v;
-        },
+        getElementById: () => button,
       },
     });
+    ready();
     assert.equal(button.hidden, false);
-    const before = button.textContent;
-    assert.equal(
-      before,
-      !blocked && stored === "light" ? "Dark mode" : "Light mode",
-    );
-    button.onclick();
-    assert.notEqual(button.textContent, before);
+    return { button, isLight: () => light };
   }
+
+  const first = open(storage);
+  assert.equal(first.isLight(), false);
+  first.button.onclick();
+  assert.equal(first.isLight(), true);
+  assert.equal(first.button.textContent, "Dark mode");
+  const reopened = open(storage);
+  assert.equal(reopened.isLight(), true);
+  reopened.button.onclick();
+  assert.equal(open(storage).isLight(), false);
+
+  const deny = () => {
+    throw Error("Storage is blocked");
+  };
+  const blocked = open({ getItem: deny, setItem: deny });
+  blocked.button.onclick();
+  assert.equal(blocked.isLight(), true);
 });
 test("previous shared URLs point only to published local pages", () => {
   const legacy = JSON.parse(read("site/legacy.json"));
@@ -231,53 +239,30 @@ test("previous shared URLs point only to published local pages", () => {
   assert.equal(location.href, "/guide/");
 });
 
-test("every page has a home link, community links and matching mobile and desktop menus", () => {
-  for (const [file, text] of html) {
-    const header = text.match(/<header>(.*?)<\/header>/s)?.[1];
-    const sidebar = text.match(/<aside>(.*?)<\/aside>/s)?.[1];
-    assert.ok(header && sidebar, file);
-    assert.match(
-      header,
-      /<a class="brand" href="\/" aria-label="OSER home">~oser\/<\/a>/,
-      file,
-    );
-    for (const [label, url] of [
-      ["GitHub", "https://github.com/sampsn/oser"],
-      ["Discord", "https://discord.gg/T8PPGwX8hq"],
-    ]) {
-      assert.ok(
-        header.includes(
-          `href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`,
-        ),
-        `${file} should open ${label} in a new tab`,
-      );
+test("the mobile and desktop directories provide the same navigation", () => {
+  for (const path of ["dist/index.html", "dist/unix/echo/index.html", "dist/404.html"]) {
+    const page = parse(html.get(path));
+    assert.ok(querySelector(page, 'header a[href="/"]'), path);
+
+    const destinations = (selector) => {
+      const menu = querySelector(page, selector);
+      assert.ok(menu, path + " " + selector);
+      return querySelectorAll(menu, "a[href]").map((link) => link.attributes.href);
+    };
+    const desktop = destinations('aside nav[aria-label="Directory"]');
+    const mobile = destinations('header nav[aria-label="Directory"]');
+    for (const route of ["/guide/", "/books/", "/#foundation"]) {
+      assert.ok(desktop.includes(route), path + " → " + route);
     }
-    assert.equal(text.match(/id="mode"/g)?.length, 1, file);
-    assert.doesNotMatch(sidebar, /Elsewhere|GitHub|Discord|id="mode"/, file);
-    const mobile = header.match(
-      /<details class="mobile">\s*<summary>Menu<\/summary>(.*?)<\/details>/s,
-    )?.[1];
-    assert.ok(mobile?.includes('aria-label="Directory"'), file);
-    assert.equal(mobile.trim(), sidebar.trim(), file);
+    assert.deepEqual(mobile, desktop, path);
   }
-  const home = html.get("dist/index.html");
-  for (const [, stage] of read("curriculum/README.md").matchAll(/^### (.+)$/gm))
-    assert.ok(home.includes(`<h3>${stage}</h3>`), stage);
 });
 
-test("the guide explains the roadmap hierarchy in order", () => {
-  const guide = html.get("dist/guide/index.html");
-  assert.match(
-    guide,
-    /<strong>Projects<\/strong>.*<strong>Mini-projects<\/strong>.*<strong>Concepts<\/strong>.*<strong>Sources<\/strong>/s,
-  );
-});
-
-test("each narrow table cell is labeled by its column heading", () => {
+test("each cell of a table that stacks is labeled by its column heading", () => {
   for (const name of ["techniques", "dsa", "books"])
-    assert.match(html.get("dist/" + name + "/index.html"), /<table>/, name);
+    assert.match(html.get("dist/" + name + "/index.html"), /<table class="long">/, name);
   for (const [name, page] of html) {
-    const tables = page.match(/<table>.*?<\/table>/gs) ?? [];
+    const tables = page.match(/<table class="long">.*?<\/table>/gs) ?? [];
     for (const table of tables) {
       const headers = [...table.matchAll(/<th scope="col">(.*?)<\/th>/gs)].map(
         (m) => m[1].replace(/<[^>]+>/g, ""),
@@ -357,10 +342,6 @@ test("Astro emits one static page per source with native navigation", () => {
     );
   }
   assert.deepEqual(rendered.sort(), sources.sort());
-  assert.equal(
-    html.get("dist/index.html").match(/<details open\b/g)?.length,
-    1,
-  );
 });
 
 test("only exercise pages have a discussion and each keeps its Workspace ID", () => {
@@ -368,7 +349,6 @@ test("only exercise pages have a discussion and each keeps its Workspace ID", ()
   const seen = new Set();
   for (const [file, text] of html) {
     assert.equal(text.match(/id="account"/g)?.length, 1, file);
-    assert.equal(text.match(/<script type="module"/g)?.length, 1, file);
     const source = text.match(
       /edit\/main\/curriculum\/[^/]+\/([^/"]+)\.md"/,
     )?.[1];

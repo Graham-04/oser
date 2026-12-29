@@ -13,6 +13,7 @@ The editable roadmap lives in Markdown. Astro turns it into reference pages, dow
 | URL mapping, Markdown rendering, search data and downloads | [src/lib](../src/lib/) and [src/pages](../src/pages/) |
 | Roadmap tree, account dialog or discussion | [src/components](../src/components/) |
 | Exercise selection, panels, quiz behavior or reading a book | [src/ide](../src/ide/) |
+| How the Workshop looks | [src/ide/styles](../src/ide/styles/), one file per area. Colors are in [workshop-theme.css](../public/workshop-theme.css) |
 | Editor controls, program execution or language support | [editor adapter](../src/ide/editor/) and [runtime tools](../lab/README.md) |
 | Test cases, notes integration, snapshots or memory traces | [Workshop tools](../src/ide/workshop/) |
 | Browser persistence and synchronization | [workspaces](../lab/workspaces.js) and [sync](../lab/sync.js) |

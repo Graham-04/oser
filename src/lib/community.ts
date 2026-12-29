@@ -2,6 +2,7 @@ import { mount, unmount } from "svelte";
 import Account from "../components/Account.svelte";
 import Comments from "../components/Comments.svelte";
 import { api, type User } from "./api";
+import "./dismiss";
 
 const target = document.getElementById("account")!;
 const discussion = document.getElementById("comments");
@@ -17,6 +18,7 @@ async function start() {
     props: {
       user,
       changed,
+      quickLogout: document.body.classList.contains("docs"),
     },
   });
   let comments: ReturnType<typeof Comments> | undefined;
@@ -37,14 +39,23 @@ async function start() {
     showComments(viewer);
     channel?.postMessage("changed");
   }
+  // Going back shows the page as it was. Reload only for a different account.
+  async function returned() {
+    try {
+      const { user: viewer } = await api<{ user: User | null }>("me");
+      if (viewer?.id !== user?.id) location.reload();
+    } catch {
+      // Offline. The page is still readable.
+    }
+  }
   showComments(user);
   if (channel) channel.onmessage = () => location.reload();
   window.addEventListener("pageshow", (event) => {
-    if (event.persisted) location.reload();
+    if (event.persisted) void returned();
   });
 }
 
 // A static preview has no API. Keep the entire reading experience available.
-void start().catch(() => {
+export const settled = start().catch(() => {
   if (discussion) discussion.textContent = "Comments are unavailable.";
 });

@@ -103,7 +103,7 @@ export function accountSync(db, userId, onStatus, receiveStudy) {
     if (response.status === 413)
       throw Error(
         "Size limit reached for " +
-          item.replace(":", " · ") +
+          item.replace(":", " ") +
           ". Saved locally.",
       );
     if (response.status === 429) {
@@ -118,7 +118,7 @@ export function accountSync(db, userId, onStatus, receiveStudy) {
     }
     if (response.status === 400)
       throw Error(
-        "Could not sync " + item.replace(":", " · ") + ". Saved locally.",
+        "Could not sync " + item.replace(":", " ") + ". Saved locally.",
       );
     if (!response.ok && response.status !== 409)
       throw Error("Sync unavailable. Saved locally.");
@@ -259,7 +259,7 @@ export function accountSync(db, userId, onStatus, receiveStudy) {
       onStatus(
         message(
           "conflict",
-          "Two versions of " + item.replace(":", " · "),
+          "Two versions of " + item.replace(":", " "),
           item,
         ),
       );

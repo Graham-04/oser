@@ -1,6 +1,7 @@
 import { recentExercises } from "../../lab/sync.js";
 import { SvelteMap } from "svelte/reactivity";
 import type { Exercise, Curriculum } from "./catalog";
+import { store } from "./session.js";
 import type { Storage } from "./studio.svelte";
 import {
   questions,
@@ -13,13 +14,15 @@ import {
   type Recall,
 } from "./review";
 
+export type Recent = { route: string; title: string; project: string };
+
 export class Practice {
   private readonly decks = new Map<string, Card[]>();
   private readonly history = new SvelteMap<string, Ratings>();
   readonly routes = new Map<string, string>();
   goal = $state(3);
   resume = $state("");
-  recent = $state.raw<string[]>([]);
+  recent = $state.raw<Recent[]>([]);
   due(day: number) {
     let total = 0;
     for (const [id, ratings] of this.history) {
@@ -50,9 +53,15 @@ export class Practice {
       if (record.id === "resume")
         this.resume = this.routes.get(record.exercise) ?? "";
       else if (record.id === "recent") {
-        this.recent = record.entries.flatMap(
-          ({ exercise }) => this.routes.get(exercise) ?? [],
-        );
+        this.recent = record.entries.flatMap(({ exercise }) => {
+          const route = this.routes.get(exercise);
+          if (!route) return [];
+          const { title, project } = catalog.pages[route];
+          const label = catalog.projects.get(project!)?.label ?? "";
+          return { route, title, project: label };
+        });
+        // The Docs pages offer the same list.
+        store.set("recent", this.recent);
       } else if (record.id === "goal") this.goal = record.goal;
       else this.history.set(record.id, record.cards);
     };

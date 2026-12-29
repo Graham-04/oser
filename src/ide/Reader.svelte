@@ -1,11 +1,10 @@
 <script lang="ts">
-  import { localDay } from "./review";
   import Quiz from "./Quiz.svelte";
   import Icon from "./Icon.svelte";
   import Footer from "./Footer.svelte";
-  import Projects from "./Projects.svelte";
+  import Course from "./Course.svelte";
   import Comments from "../components/Comments.svelte";
-  import { refs } from "./session.js";
+  import { prefersReducedMotion } from "svelte/motion";
   import { label } from "./catalog";
   import type { Studio } from "./studio.svelte";
   import type { User } from "../lib/api";
@@ -21,84 +20,100 @@
     signIn: () => void;
     unavailable: boolean;
   } = $props();
+  const tabs = [
+    { name: "lesson", label: "Exercise", icon: "lesson" },
+    { name: "quiz", label: "Quiz", icon: "quiz" },
+    { name: "discussion", label: "Discussion", icon: "talk" },
+  ];
   let view = $derived(s.view);
-  let day = $state(localDay());
-  let due = $derived(s.practice.due(day));
-  $effect(() => {
-    if (view !== "projects") return;
-    day = localDay();
-    const timer = setInterval(() => day = localDay(), 30000);
-    return () => clearInterval(timer);
-  });
   let page = $derived(s.page);
-  let linked = $derived(["lesson", "overview", "discussion", "quiz"].includes(view));
+  let linked = $derived(["lesson", "discussion", "quiz"].includes(view));
   let paper = $derived(s.catalog.pages[s.active]);
   let last = $derived(!s.neighbor(1));
+  // Only the path chosen in the roadmap numbers its exercises.
+  let career = $derived(s.career?.id === s.pathId ? s.career : undefined);
+  let nextTitle = $derived(
+    last
+      ? "Roadmap"
+      : !career && s.route === s.project.lessons.at(-1)
+        ? "Next project"
+        : "Next exercise",
+  );
+  let steps = $derived(career?.steps ?? s.project.lessons);
+  let step = $derived(steps.indexOf(s.route) + 1);
+  let reader = $state<HTMLElement>();
+
+  // Views slide in from the side they are on: exercises are to the right of the
+  // roadmap. Views next to each other only fade.
+  const depth = (name: string) =>
+    name === "projects" ? 0 : ["lesson", "quiz", "discussion"].includes(name) ? 2 : 1;
+  let shown = { place: "", depth: 0 };
+  $effect(() => {
+    const from = shown;
+    shown = { place: s.route + s.active, depth: depth(view) };
+    if (
+      from.place === shown.place ||
+      s.layout !== "split" ||
+      "loading" in document.documentElement.dataset ||
+      prefersReducedMotion.current
+    )
+      return;
+    const side = Math.sign(shown.depth - from.depth);
+    const enter = (selector: string, x: number) => {
+      for (const node of reader!.querySelectorAll(selector))
+        node.animate(
+          [{ opacity: 0, transform: `translateX(${x}px)` }, {}],
+          { duration: 180, easing: "cubic-bezier(0.2, 0, 0, 1)" },
+        );
+    };
+    enter("#splitPaper, #splitQuiz, #splitThread, #reading, .find, .sideList", side * 12);
+    if (side) enter("#lessonNav", 0);
+  });
   let discuss = $derived("https://oser.cc" + s.route + "#comments");
 </script>
 
-{#snippet breadcrumb()}
-  <nav class="trail" aria-label="Curriculum location">
-    {#if s.origin && s.catalog.pages[s.origin]}
-      <button class="origin" onclick={() => history.back()}>
-        ← Back to {s.origin === "/dsa/" ? "Data structures and algorithms" : s.catalog.pages[s.origin].title}
+{#snippet origin()}
+  {#if s.origin && s.catalog.pages[s.origin]}
+    <nav class="trail" aria-label="Where you came from">
+      <button onclick={() => history.back()}>
+        <Icon name="left" />
+        <span>Back to {s.origin === "/dsa/" ? "Data structures and algorithms" : s.catalog.pages[s.origin].title}</span>
       </button>
-    {/if}
-    <button onclick={() => s.browseTrack()}>{s.track.name}</button>
-    <span aria-hidden="true">›</span>
-    <button onclick={() => s.open(page.project)}>{s.project.label}</button>
-    <span aria-hidden="true">›</span>
-    <span aria-current="page">{label(page)}{page.position !== "final" ? " of " + (s.project.lessons.length - 1) : ""}</span>
-    {#if s.career}
-      <span class="path">{s.career.name} · Step {s.career.steps.indexOf(s.route)+1} of {s.career.steps.length}</span>
-    {/if}
-  </nav>
+    </nav>
+  {/if}
 {/snippet}
 
-<article id="reader" aria-label="Roadmap and lessons" data-screen={view}>
-  <nav id="siteTabs" aria-label="Current exercise" hidden={!linked}>
-    <button id="lessonTab" aria-pressed={view === "lesson"} onclick={() => s.open("lesson")}>
-      <Icon name="lesson" />Exercise
+{#snippet resume()}
+  <button id="returnLesson" title={s.catalog.pages[s.resume]?.title} disabled={s.resuming} onclick={() => s.continueExercise()}>
+    Continue <Icon name="arrow" />
+  </button>
+{/snippet}
+
+<article id="reader" aria-label="Roadmap and lessons" data-screen={view} bind:this={reader}>
+  <nav id="projectBar" aria-label="Place in the roadmap" hidden={s.layout !== "split" || (!linked && view !== "overview")}>
+    <button id="toRoadmap" title={"Show " + s.project.label + " in the roadmap"} onclick={() => s.browseProject()}>
+      <Icon name="left" /><span>{s.project.label}</span>
     </button>
-    <button
-      id="overviewTab"
-      aria-pressed={view === "overview"}
-      onclick={() => s.open(page.project)}
-      title="Project overview"
-    >
-      <Icon name="book" />Overview
-    </button>
-    <button id="quizTab" aria-pressed={view === "quiz"} onclick={() => s.open("quiz")}>
-      <Icon name="quiz" />Quiz
-    </button>
-    <button
-      id="discussionTab"
-      aria-pressed={view === "discussion"}
-      onclick={() => s.open("discussion")}
-    >
-      <Icon name="talk" />Discussion
-    </button>
-  </nav>
-  <div id="siteBack" class="refBar" hidden={linked}>
-    <button id="sitePrevious" hidden={!s.canGoBack || view === "projects"} onclick={() => history.back()}>
-      <Icon name="left" /> Back
-    </button>
-    {#if view === "projects"}
-      <strong>Roadmap</strong>
-      <button id="dailyReview" onclick={() => s.open("review")}
-        title={due ? `Daily review · ${due} due` : "Daily review"}>
-        <Icon name="quiz" /><span>Daily review</span>
-        {#if due}<small aria-label={`${due} due`}>{due}</small>{/if}
-      </button>
+    {#if view === "overview"}{@render resume()}
+    {:else}
+      <div id="siteTabs" role="group" aria-label="Current exercise">
+        {#each tabs as { name, label, icon } (name)}
+          <button title={label} aria-label={label} aria-pressed={view === name} onclick={() => s.open(name)}>
+            <Icon name={icon} />
+          </button>
+        {/each}
+      </div>
     {/if}
-    <button id="returnLesson" title={s.catalog.pages[s.resume]?.title} disabled={s.resuming} onclick={() => s.continueExercise()}>
-      {s.started ? "Continue" : "Start here"}<Icon name="right" />
+  </nav>
+  <div id="siteBack" class="refBar" hidden={linked || ["projects", "overview"].includes(view)}>
+    <button id="sitePrevious" onclick={() => (s.canGoBack ? history.back() : s.map())}>
+      <Icon name="left" />{s.canGoBack ? "Back" : "Roadmap"}
     </button>
+    {#if view !== "overview"}{@render resume()}{/if}
   </div>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex (Allow keyboard scrolling within this pane.) -->
   <div class="prose splitPage" tabindex="0" id="splitPaper" hidden={!paper}>
     {#if paper}
-      {#if !(s.active in refs) && !paper.kind}<div class="eyebrow">Project overview</div>{/if}
       {@html paper.body}
       <Footer page={paper} title={s.catalog.home.title} />
     {/if}
@@ -106,17 +121,17 @@
   <div id="splitQuiz" class="prose splitPage" hidden={view !== "quiz" && view !== "review"}>
     {#if view === "quiz" || view === "review"}
       {#key view + s.route}
-        {#if view === "quiz"}{@render breadcrumb()}{/if}
+        {#if view === "quiz"}{@render origin()}{/if}
         <Quiz studio={s} />
       {/key}
     {/if}
   </div>
   <div class="splitPage" id="splitList" hidden={view !== "projects"}>
-    {#if s.hasProjects}{#key s.route}<Projects studio={s} />{/key}{/if}
+    {#if s.hasProjects}<Course studio={s} />{/if}
   </div>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex (Allow keyboard scrolling within this pane.) -->
   <div class="prose splitPage" tabindex="0" id="splitThread" hidden={view !== "discussion"}>
-    <div class="eyebrow" id="threadLabel">{label(page)} · Discussion</div>
+    <div class="eyebrow" id="threadLabel">{label(page)} discussion</div>
     <h1 id="threadTitle">{page.title}</h1>
     <div id="comments" data-thread={s.hasDiscussion ? page.thread : undefined}>
       {#if unavailable}Comments are unavailable.
@@ -124,10 +139,6 @@
         {#key page.thread + ":" + user?.id}<Comments id={page.thread} {user} {signIn} />{/key}
       {/if}
     </div>
-    {#if ["localhost", "127.0.0.1"].includes(location.hostname)}<p class="localNote">
-        Preview only. Accounts and comments stay on this computer and reset when the preview server
-        restarts.
-      </p>{/if}
   </div>
   <div class="readerbar">
     <button data-overview onclick={() => s.read(page.project)}>
@@ -146,13 +157,9 @@
   </div>
   <!-- svelte-ignore a11y_no_noninteractive_tabindex (Allow keyboard scrolling within this pane.) -->
   <div id="reading" class="prose" tabindex="0">
-    {#if s.layout === "split"}{@render breadcrumb()}{/if}
-    {#if s.route === "/unix/echo/"}
-      <details class="orientation">
-        <summary>How to use this roadmap</summary>
-        <p>New to systems programming? Start here. Build seven Unix commands in C, then combine them into one program. Each mini-project gives you a task, the concepts behind it and sources to read as you go.</p>
-        <p><a href="/prerequisites/">Check prerequisites</a> · <a href="/toolchain/">Set up your tools</a></p>
-      </details>
+    {#if s.layout === "split"}
+      {@render origin()}
+      <div class="eyebrow">Exercise {step} of {steps.length}</div>
     {/if}
     {@html s.content.html}
     <div class="readerExtras">
@@ -164,9 +171,6 @@
         Discuss on OSER ↗
       </a>
     </div>
-    <button class="joinDiscussion" onclick={() => s.open("discussion")}>
-      <Icon name="talk" /> Open discussion <Icon name="right" />
-    </button>
     <Footer {page} title={s.catalog.home.title} />
   </div>
   <div id="lessonNav">
@@ -186,38 +190,9 @@
     >
       <Icon name="check" /> <span>{s.done.has(s.route) ? "Completed" : "Mark complete"}</span>
     </button>
-    <button id="next" onclick={() => s.next(1)}>
-      {last ? "Roadmap" : s.career ? "Next step" : s.route === s.project.lessons.at(-1) ? "Next project" : "Next exercise"}
+    <button id="next" title={nextTitle} aria-label={nextTitle} onclick={() => s.next(1)}>
+      {last ? "Roadmap" : "Next"}
       <Icon name="arrow" />
     </button>
   </div>
 </article>
-
-<style>
-  #siteBack #dailyReview {margin-left:auto; font-size:12px; gap:5px; padding-inline:6px;}
-  #siteBack #dailyReview + button {margin-left:0;}
-  #dailyReview small {font:600 11px/17px var(--mono); padding-inline:5px; border-radius:9px; color:var(--accent-text); background:var(--warm);}
-  #siteBack {container:back / inline-size;}
-  @container back (max-width:345px) {
-    #dailyReview :global(svg), #returnLesson :global(svg) {display:none;}
-    #siteBack #dailyReview, #siteBack #returnLesson {padding-inline:3px;}
-  }
-  @container back (max-width:270px) {
-    #siteBack strong {display:none;}
-    #siteBack #dailyReview {margin-left:0;}
-    #siteBack #dailyReview + button {margin-left:auto;}
-  }
-  nav.trail {
-    color:var(--muted); font-size:12.5px; line-height:1.6; margin:0 0 14px;
-    overflow-wrap:anywhere;
-  }
-  .trail button {
-    display:inline; color:var(--link); font:inherit; height:auto; min-width:0; padding:0;
-    text-align:left; white-space:normal; border-radius:2px;
-  }
-  .trail button:hover {text-decoration:underline; text-underline-offset:3px; background:none}
-  .trail span[aria-hidden] {padding:0 3px}
-  .trail [aria-current] {color:var(--accent-text); white-space:nowrap}
-  .trail .origin, .trail .path {display:block}
-  .trail .origin {margin-bottom:7px}
-</style>

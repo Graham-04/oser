@@ -1,16 +1,15 @@
 const $ = (id) => document.getElementById(id);
 
-export function attachDivider({ small, store, refresh }) {
+export function attachDivider({ small, store }) {
   const dock = $("dock"),
     desk = $("editorDesk");
   bindPane({
     bar: $("lessonSplit"),
     pane: $("reader"),
     area: dock,
-    root: $("lab"),
+    sized: [$("reader"), $("siteHead")],
     name: "reader",
     store,
-    refresh,
     stacked: () => small.matches,
     bounds: (stacked) =>
       stacked
@@ -21,11 +20,10 @@ export function attachDivider({ small, store, refresh }) {
     bar: $("sideSplit"),
     pane: $("sidePane"),
     area: desk,
-    root: desk,
+    sized: [$("sidePane")],
     // Keep the existing saved size across Notes, Memory and Snapshots.
     name: "notes",
     store,
-    refresh,
     reverse: true,
     stacked: () => getComputedStyle(desk).flexDirection === "column",
     bounds: (stacked) =>
@@ -53,10 +51,9 @@ function bindPane({
   bar,
   pane,
   area,
-  root,
+  sized,
   name,
   store,
-  refresh,
   stacked,
   bounds,
   reverse = false,
@@ -65,12 +62,6 @@ function bindPane({
   const direction = reverse ? -1 : 1;
   const dimension = () => (horizontal ? "height" : "width");
   const key = () => name + "-" + dimension();
-  const variable = () =>
-    name === "reader"
-      ? horizontal
-        ? "--lesson-height"
-        : "--lesson-size"
-      : "--" + key();
   const size = () => pane.getBoundingClientRect()[dimension()];
   function announce() {
     if (!bar.getClientRects().length) return;
@@ -85,10 +76,12 @@ function bindPane({
     );
   }
   function set(value) {
-    if (!value) root.style.removeProperty(variable());
-    else root.style.setProperty(variable(), value + "px");
-    announce();
-    refresh();
+    // The boot script sets the saved size on the page until this takes over.
+    if (name === "reader")
+      document.documentElement.style.removeProperty("--saved-" + dimension());
+    for (const { style } of sized)
+      if (value) style.setProperty("--pane-size", value + "px");
+      else style.removeProperty("--pane-size");
   }
   function orient() {
     const next = stacked();
@@ -100,10 +93,10 @@ function bindPane({
       );
       bar.classList.toggle("vertical", !horizontal);
       set(store.get(key(), null));
-    } else announce();
+    }
+    announce();
   }
-  function resize(value) {
-    const [min, max] = bounds(horizontal);
+  function resize(value, [min, max] = bounds(horizontal)) {
     set(Math.min(max, Math.max(min, Math.round(value))));
   }
   orient();
@@ -115,10 +108,12 @@ function bindPane({
     bar.setPointerCapture(e.pointerId);
     bar.classList.add("dragging");
     const axis = horizontal ? "clientY" : "clientX";
-    const initial = size();
+    // Measured once, so moving never waits for layout.
+    const initial = size(),
+      range = bounds(horizontal);
     bar.onpointermove = (event) => {
       if (e.pointerId === event.pointerId)
-        resize(initial + direction * (event[axis] - e[axis]));
+        resize(initial + direction * (event[axis] - e[axis]), range);
     };
   };
   bar.onlostpointercapture = () => {

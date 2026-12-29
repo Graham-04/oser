@@ -1,4 +1,5 @@
 import { currentPath, remember } from "./journey";
+import { mountDropdown } from "./menu.svelte";
 import { lookup } from "./outline";
 
 // Progressive enhancement. All destinations and project steps are also plain anchors.
@@ -65,10 +66,6 @@ if (host) {
   const choices: Journey[] = JSON.parse(host.dataset.journey!);
   if (choices.length) {
     host.hidden = false;
-    const select = document.createElement("select");
-    select.setAttribute("aria-label", "Follow a path");
-    select.add(new Option("Project order", ""));
-    for (const p of choices) select.add(new Option(p.name, p.id));
     const status = document.createElement("small");
     const links =
       document.querySelectorAll<HTMLAnchorElement>(".neighbors > a");
@@ -80,8 +77,9 @@ if (host) {
     const chosen = () =>
       choices.find((p) => p.id === currentPath()) ??
       (docs ? choices.find((p) => !p.goal) : undefined);
-    function apply() {
-      const active = choices.find((p) => p.id === select.value);
+    function apply(id = chosen()?.id ?? "") {
+      if (menu) menu.value = id;
+      const active = choices.find((p) => p.id === id);
       status.textContent = active ? active.at + " / " + active.size : "";
       document
         .querySelectorAll<HTMLElement>(".choices a")
@@ -114,18 +112,24 @@ if (host) {
       }
       if (!active) for (const a of links) a.hidden = false;
     }
-    select.value = chosen()?.id ?? "";
-    select.onchange = () => {
-      remember(select.value);
-      apply();
-    };
-    if (!docs) host.append(select, status);
-    apply();
-    function updatePath() {
-      select.value = chosen()?.id ?? "";
-      apply();
+    const menu = docs
+      ? undefined
+      : mountDropdown(host, {
+          label: "Follow a path",
+          options: [
+            { value: "", label: "Project order" },
+            ...choices.map((p) => ({ value: p.id, label: p.name })),
+          ],
+        });
+    if (menu) {
+      menu.onchange = (id) => {
+        remember(id);
+        apply(id);
+      };
+      host.append(status);
     }
-    window.addEventListener("pageshow", updatePath);
-    window.addEventListener("oser:path", updatePath);
+    apply();
+    window.addEventListener("pageshow", () => apply());
+    window.addEventListener("oser:path", () => apply());
   }
 }

@@ -1,14 +1,16 @@
 <script>
   import { onMount, untrack, tick } from "svelte";
   import { SvelteMap } from "svelte/reactivity";
+  import Icon from "./Icon.svelte";
   import BookReader from "./BookReader.svelte";
   let { studio } = $props();
   const shelf = untrack(() => studio.shelf);
   const sessions = new SvelteMap();
-  let dialog, picker, reader;
+  let dialog, picker, choose, reader;
   let selected = $state.raw();
   let saving = $state(false);
   let remove = $state(false);
+  let dropping = $state(false);
   let error = $state("");
   let existing = $state("");
   let active = $derived(sessions.get(studio.bookTab));
@@ -50,7 +52,10 @@
       existing = file ? file.name || current.key + ".pdf" : "";
       remove = false;
       picker.value = "";
+      dropping = false;
       dialog.showModal();
+      await tick();
+      choose?.focus({ focusVisible: false });
       return;
     }
     open(current);
@@ -121,6 +126,7 @@
   }
 </script>
 
+<!-- A drop stops here, or the editor would add the PDF to the project files. -->
 <dialog
   class="bookDialog"
   bind:this={dialog}
@@ -128,15 +134,30 @@
   oncancel={(e) => {
     if (saving) e.preventDefault();
   }}
+  ondragover={(e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dropping = !saving;
+  }}
+  ondragleave={(e) => {
+    if (!dialog.contains(e.relatedTarget)) dropping = false;
+  }}
+  ondrop={(e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dropping = false;
+    attach(e.dataTransfer.files[0]);
+  }}
 >
-  <h2 id="bookName">{selected?.name}</h2>
-  <p>{selected?.edition}</p>
-  {#if selected?.locator}<p>Reading · {selected.locator}</p>{/if}
-  <p>
-    Attach your own PDF. It stays in this browser on this device. Clearing site data removes the
-    copy.
-  </p>
-  {#if existing}<p class="file">{existing}</p>{/if}
+  <header>
+    <div>
+      <h2 id="bookName">{selected?.name}</h2>
+      <p>{selected?.edition}</p>
+    </div>
+    <button class="close" aria-label="Close" disabled={saving} onclick={() => dialog.close()}>
+      <Icon name="close" />
+    </button>
+  </header>
   <input
     hidden
     type="file"
@@ -145,19 +166,33 @@
     bind:this={picker}
     onchange={() => attach(picker.files[0])}
   />
-  {#if error}<p role="alert">{error}</p>{/if}
-  <div class="actions">
-    {#if remove}
-      <button disabled={saving} onclick={() => (remove = false)}>Cancel</button>
-      <button disabled={saving} onclick={detach}>Remove local copy</button>
-    {:else}
-      <button disabled={saving} onclick={() => dialog.close()}>Cancel</button>
-      {#if existing}<button disabled={saving} onclick={() => (remove = true)}>Remove</button>{/if}
-      <button class="primary" disabled={saving} onclick={() => picker.click()}>
-        {saving ? "Opening…" : existing ? "Replace PDF" : "Choose PDF"}
-      </button>
-    {/if}
-  </div>
+  {#if existing}
+    <div class="copy" class:dropping>
+      <Icon name="book" />
+      <span>{saving ? "One moment…" : remove ? "Remove this copy?" : existing}</span>
+      {#if remove}
+        <button disabled={saving} onclick={() => (remove = false)}>Keep</button>
+        <button class="danger" disabled={saving} onclick={detach}>Remove</button>
+      {:else}
+        <button bind:this={choose} disabled={saving} onclick={() => picker.click()}>Replace</button>
+        <button disabled={saving} onclick={() => (remove = true)}>Remove</button>
+      {/if}
+    </div>
+  {:else}
+    <button
+      class="choose"
+      class:dropping
+      bind:this={choose}
+      disabled={saving}
+      onclick={() => picker.click()}
+    >
+      <Icon name="book" />
+      <span>{saving ? "Opening…" : "Choose your PDF or drop it here"}</span>
+      {#if selected?.locator}<small>Opens at {selected.locator}</small>{/if}
+    </button>
+  {/if}
+  {#if error}<p class="problem" role="alert">{error}</p>{/if}
+  <p class="note">Your PDF stays in this browser until you clear its site data.</p>
 </dialog>
 
 <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
@@ -177,47 +212,114 @@
 
 <style>
   .bookDialog {
-    width: min(420px, 92vw);
+    width: min(400px, calc(100vw - 24px));
     margin: auto;
-    background: var(--bar);
-    color: var(--text);
-    border: 1px solid var(--border);
-    border-radius: 10px;
-    padding: 22px;
-    box-shadow: 0 16px 64px #0005;
-    font: 14px/1.5 system-ui;
+    padding: 16px;
+    border-radius: 12px;
+    font:
+      13px/20px Geist,
+      system-ui,
+      sans-serif;
   }
-  .bookDialog::backdrop {
-    background: #0008;
+  header {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 12px;
   }
   .bookDialog h2 {
-    font-size: 17px;
     margin: 0;
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 20px;
   }
   .bookDialog p {
-    color: var(--soft);
-    margin: 8px 0 15px;
+    margin: 0;
+    color: var(--muted);
   }
-  .file {
-    overflow-wrap: anywhere;
+  .bookDialog button {
+    height: 28px;
+    padding: 0 10px;
+    border: 0;
+    border-radius: 6px;
+    background: var(--fill);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 400;
   }
-  .bookDialog .actions {
+  .bookDialog button:hover:enabled {
+    background: var(--fill-strong);
+  }
+  .bookDialog .close {
+    flex: none;
+    width: 28px;
+    margin: -4px -4px 0 0;
+    padding: 0;
+    background: none;
+    color: var(--muted);
+  }
+  .bookDialog .close:hover:enabled {
+    background: none;
+    color: var(--text);
+  }
+  .bookDialog :global(svg) {
+    flex: none;
+    width: 16px;
+    height: 16px;
+  }
+  .bookDialog .choose {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    width: 100%;
+    height: 120px;
+    margin: 16px 0 12px;
+    border-radius: 8px;
+    line-height: 20px;
+  }
+  .choose :global(svg) {
+    width: 20px;
+    height: 20px;
+    margin-bottom: 8px;
+  }
+  .bookDialog :is(.choose, .copy) > :global(svg) {
+    color: var(--gold);
+  }
+  .choose small {
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .copy {
     display: flex;
     align-items: center;
     gap: 4px;
-    flex-wrap: wrap;
+    margin: 16px 0 12px;
+    padding: 6px 6px 6px 12px;
+    border-radius: 8px;
+    background: var(--fill);
   }
-  .bookDialog .actions {
-    justify-content: flex-end;
-    margin-top: 15px;
+  .copy span {
+    flex: 1;
+    min-width: 0;
+    margin-left: 6px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
-  .bookDialog button {
-    padding: 6px 10px;
-    border: 1px solid var(--border);
+  .bookDialog .copy .danger {
+    color: var(--danger);
   }
-  .bookDialog .primary {
-    background: var(--accent-text);
-    color: var(--base);
+  .bookDialog :is(.choose, .copy).dropping {
+    background: var(--fill-strong);
+  }
+  .bookDialog .problem {
+    margin-bottom: 8px;
+    color: var(--danger);
+  }
+  .bookDialog .note {
+    font-size: 12px;
+    line-height: 16px;
   }
   #bookView:not([hidden]) {
     display: flex;

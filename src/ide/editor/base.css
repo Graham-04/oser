@@ -1,33 +1,12 @@
 /* CodeMirror 5.65.21 */
 .CodeMirror {
-  font-family: monospace;
-  height: 300px;
-  color: black;
   direction: ltr;
 }
-.CodeMirror-lines {
-  padding: 4px 0;
-}
-.CodeMirror pre.CodeMirror-line,
-.CodeMirror pre.CodeMirror-line-like {
-  padding: 0 4px;
-}
-.CodeMirror-scrollbar-filler,
-.CodeMirror-gutter-filler {
-  background-color: white;
-}
 .CodeMirror-gutters {
-  border-right: 1px solid #ddd;
-  background-color: #f7f7f7;
   white-space: nowrap;
 }
-.CodeMirror-linenumbers {
-}
 .CodeMirror-linenumber {
-  padding: 0 3px 0 5px;
-  min-width: 20px;
   text-align: right;
-  color: #999;
   white-space: nowrap;
 }
 .CodeMirror-guttermarker {
@@ -37,7 +16,6 @@
   color: #999;
 }
 .CodeMirror-cursor {
-  border-left: 1px solid black;
   border-right: none;
   width: 0;
 }
@@ -47,7 +25,6 @@
 .cm-fat-cursor .CodeMirror-cursor {
   width: auto;
   border: 0 !important;
-  background: #7e7;
 }
 .cm-fat-cursor div.CodeMirror-cursors {
   z-index: 1;
@@ -91,8 +68,6 @@
   }
   100% {
   }
-}
-.CodeMirror-overwrite .CodeMirror-cursor {
 }
 .cm-tab {
   display: inline-block;
@@ -148,11 +123,6 @@
 }
 .cm-s-default .cm-def {
   color: #00f;
-}
-.cm-s-default .cm-variable,
-.cm-s-default .cm-punctuation,
-.cm-s-default .cm-property,
-.cm-s-default .cm-operator {
 }
 .cm-s-default .cm-variable-2 {
   color: #05a;
@@ -218,7 +188,6 @@ div.CodeMirror span.CodeMirror-nonmatchingbracket {
 .CodeMirror {
   position: relative;
   overflow: hidden;
-  background: white;
 }
 .CodeMirror-scroll {
   overflow: scroll !important;
@@ -307,7 +276,6 @@ div.CodeMirror span.CodeMirror-nonmatchingbracket {
 .CodeMirror pre.CodeMirror-line,
 .CodeMirror pre.CodeMirror-line-like {
   -moz-border-radius: 0;
-  -webkit-border-radius: 0;
   border-radius: 0;
   border-width: 0;
   background: transparent;
@@ -343,8 +311,6 @@ div.CodeMirror span.CodeMirror-nonmatchingbracket {
   position: relative;
   z-index: 2;
   padding: 0.1px;
-}
-.CodeMirror-widget {
 }
 .CodeMirror-rtl pre {
   direction: rtl;
@@ -486,110 +452,6 @@ li.CodeMirror-hint-active {
 * {
   box-sizing: border-box;
 }
-:root {
-  color-scheme: dark;
-  --base: #111317;
-  --panel: #17191e;
-  --bar: #1b1e24;
-  --line: #30333c;
-  --text: #e5e7ee;
-  --soft: #b3b9c6;
-  --muted: #9299a8;
-  --gold: #ffb74d;
-  --green: #73d9a5;
-  --strong: #fff;
-  --border: #404653;
-  --subtle: #d7dae3;
-  --placeholder: #858d9d;
-  --scroll: #3a3f4a;
-  --accent-fill: #ffb74d;
-  --accent-text: #ffca76;
-  --accent-soft: #413322;
-  --accent-track: #705432;
-  --selected: #353944;
-  --raised: #22252d;
-  --shadow: #0006;
-  --danger: #ff9797;
-  --stop: #69323a;
-  --stop-text: #ffc9c6;
-  --code: #d8dfe9;
-  --gutter: #788296;
-  --guide: #363c48;
-  --current: #1b1e25;
-  --jump: #ffb74d42;
-  --selection: #313849;
-  --selection-focus: #344968;
-  --search: #825c30;
-  --hint: #3a475d;
-  --console: #15171c;
-  --stdout: #dce1ec;
-  --stderr: #ff9999;
-  --diagnostic: #ffb4ad;
-  --warning: #ffd081;
-  --echo: #81dab1;
-  --eof: #c9a5ff;
-  --send-disabled: #30333d;
-  --disabled-text: #9da5b3;
-  --hover: #272b34;
-  --warm: #362e23;
-  --mono:
-    "Cascadia Mono", "SFMono-Regular", Consolas, "Liberation Mono", monospace;
-  font:
-    14px/1.45 "Segoe UI",
-    system-ui,
-    sans-serif;
-  color: var(--text);
-  background: var(--base);
-  scrollbar-color: var(--scroll) transparent;
-  scrollbar-width: thin;
-}
-:root[data-theme="light"] {
-  color-scheme: light;
-  --base: #fff;
-  --panel: #f4f6f9;
-  --bar: #edf1f6;
-  --line: #d7dde6;
-  --text: #1e2838;
-  --soft: #42516a;
-  --muted: #58667a;
-  --gold: #995000;
-  --green: #087248;
-  --strong: #101827;
-  --border: #bcc6d4;
-  --subtle: #303f54;
-  --placeholder: #677488;
-  --scroll: #bbc4d0;
-  --accent-fill: #ffb449;
-  --accent-text: #824000;
-  --accent-soft: #ffedcf;
-  --accent-track: #eed1a3;
-  --selected: #fff;
-  --raised: #fff;
-  --shadow: #18293e24;
-  --danger: #b4293a;
-  --stop: #ffdfdf;
-  --stop-text: #a1122b;
-  --code: #233148;
-  --gutter: #64748b;
-  --guide: #d8dfe9;
-  --current: #f1f5fa;
-  --jump: #ffba4066;
-  --selection: #dde6f3;
-  --selection-focus: #c8dffc;
-  --search: #ffe4a3;
-  --hint: #dfebfb;
-  --console: #fbfcfe;
-  --stdout: #223047;
-  --stderr: #b41e33;
-  --diagnostic: #ac2939;
-  --warning: #885000;
-  --echo: #067144;
-  --eof: #7334ac;
-  --send-disabled: #e5eaf1;
-  --disabled-text: #647085;
-  --hover: #e3e9f1;
-  --warm: #ffedcf;
-}
 body,
 h2,
 pre {
@@ -616,8 +478,7 @@ svg {
 }
 button,
 input,
-textarea,
-select {
+textarea {
   font: inherit;
   color: inherit;
 }
@@ -627,7 +488,6 @@ h2,
 .actions,
 #languages,
 .row,
-footer,
 .inputActions,
 #tabs,
 .tab {
@@ -674,7 +534,6 @@ button[disabled] {
 }
 button:focus-visible,
 input:focus-visible,
-select:focus-visible,
 summary:focus-visible,
 .split:focus-visible,
 pre:focus-visible {
@@ -688,7 +547,6 @@ button.danger,
 button.danger:hover:enabled,
 #run.busy {
   background: var(--stop);
-  color: var(--stop-text);
 }
 input {
   border: 1px solid var(--border);
@@ -697,20 +555,13 @@ input {
   padding: 8px 12px;
   width: 100%;
 }
-textarea::placeholder,
-input::placeholder {
-  color: var(--placeholder);
-}
 #workspace {
   --side: clamp(190px, 15.1vw, 248px);
-  --files: 45%;
   --bottom: 32%;
-  --stdin: 40%;
   --logo-size: 22px;
   display: grid;
-  height: 100dvh;
-  grid-template-columns: var(--side) 1px minmax(0, 1fr);
-  grid-template-rows: minmax(0, 1fr) 30px;
+  grid-template-columns: var(--pane-size, var(--side)) 1px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
 }
 #work,
 #sidebar,
@@ -723,23 +574,20 @@ input::placeholder {
   grid-column: 3;
   grid-template-rows: minmax(0, 1fr) 1px clamp(
       242px,
-      var(--bottom),
+      var(--pane-size, var(--bottom)),
       calc(100% - 190px)
     );
 }
 #sidebar {
-  grid-template-rows: clamp(110px, var(--files), calc(100% - 145px)) 1px minmax(
+  grid-template-rows: clamp(110px, var(--pane-size, var(--files)), calc(100% - 145px)) 1px minmax(
       0,
       1fr
     );
   background: var(--panel);
 }
 #io {
-  grid-template-columns: minmax(0, 1fr) 1px clamp(
-      295px,
-      var(--stdin),
-      calc(100% - 275px)
-    );
+  grid-template-rows: minmax(0, 1fr) auto;
+  container: io / inline-size;
 }
 section {
   display: flex;
@@ -750,9 +598,6 @@ section {
 }
 .bar {
   flex: none;
-  height: 48px;
-  gap: 12px;
-  padding: 0 14px 0 18px;
   user-select: none;
 }
 h2 {
@@ -762,7 +607,6 @@ h2 {
   gap: 10px;
 }
 h2 svg {
-  color: var(--soft);
   width: 18px;
   height: 18px;
 }
@@ -780,7 +624,6 @@ h2 svg {
   color: var(--text);
 }
 .split {
-  background: var(--line);
   position: relative;
   cursor: row-resize;
   touch-action: none;
@@ -797,41 +640,11 @@ h2 svg {
 .split.vertical:after {
   inset: 0 -4px;
 }
-.split:hover,
-.split.dragging {
-  background: var(--gold);
-  box-shadow: 0 0 0 1px var(--gold);
-}
 .dragging * {
   user-select: none;
 }
-#filesPane .bar,
-.toolbar {
-  height: 56px;
-}
-#tree,
-#catalog {
-  overflow: auto;
-  min-height: 0;
-  padding: 0 10px 12px;
-}
-#tree {
-  padding-top: 2px;
-}
 #filesPane {
   position: relative;
-}
-#filesPane .bar {
-  gap: 4px;
-  padding-right: 10px;
-}
-#filesPane .actions button {
-  width: 28px;
-  min-width: 24px;
-  padding: 0;
-}
-#filesPane #clearFiles:not([disabled]) {
-  color: var(--danger);
 }
 #filesPane.dropping {
   box-shadow: inset 0 0 0 2px var(--gold);
@@ -857,11 +670,9 @@ h2 svg {
   background: var(--warm);
 }
 .row {
-  --row-height: 34px;
   height: var(--row-height);
   border-radius: 6px;
   min-width: 0;
-  gap: 2px;
   position: relative;
 }
 .row:hover,
@@ -873,9 +684,7 @@ h2 svg {
   min-width: 0;
   justify-content: flex-start;
   padding: 0;
-  gap: 2px;
   height: 100%;
-  font-size: 13.5px;
 }
 .row > button:first-child > svg:first-child {
   margin-inline: calc((var(--row-height) - var(--icon-size, 16px)) / 2);
@@ -893,10 +702,7 @@ h2 svg {
   overflow: hidden;
 }
 .row > button + button {
-  width: 26px;
-  min-width: 26px;
   opacity: 0;
-  margin-right: 4px;
 }
 .row:hover > button + button,
 .row:focus-within > button + button {
@@ -905,20 +711,6 @@ h2 svg {
 .row > button + button:hover:enabled {
   color: var(--strong);
   background: #ffffff13;
-}
-.row small {
-  margin-left: 6px;
-  font-size: 10px;
-  opacity: 0.7;
-}
-.row small.temporary {
-  margin-left: 1px;
-}
-.row.current {
-  background: var(--warm);
-}
-.row.current button:first-child {
-  color: var(--accent-text);
 }
 .row svg {
   width: 16px;
@@ -932,14 +724,6 @@ h2 svg {
 .row .folder {
   color: var(--accent-text);
 }
-#filter {
-  margin: 0 12px 8px;
-  width: calc(100% - 24px);
-  font-size: 13px;
-}
-#catalog details {
-  padding: 1px 0 2px;
-}
 summary {
   display: flex;
   align-items: center;
@@ -950,127 +734,21 @@ summary {
 summary::-webkit-details-marker {
   display: none;
 }
-#catalog summary {
-  height: 34px;
-  padding: 0 10px;
-  border-radius: 6px;
-  font-size: 13.5px;
-  font-weight: 500;
-  color: var(--subtle);
-}
-#catalog summary svg,
-.arrow {
-  width: 14px;
-  height: 14px;
-  color: var(--muted);
-  transition: transform 0.12s;
-}
-#catalog details[open] > summary svg,
-[aria-expanded="true"] .arrow {
-  transform: rotate(90deg);
-}
-#catalog details details {
-  margin-left: 16px;
-  border-left: 1px solid var(--line);
-  padding-left: 2px;
-}
-#catalog details details summary {
-  height: 30px;
-  font-size: 13px;
-}
-#catalog summary small {
-  margin-left: auto;
-  color: var(--muted);
-  font: 11.5px var(--mono);
-}
-#catalog button {
-  justify-content: flex-start;
-  display: block;
-  text-align: left;
-  width: 100%;
-  padding: 6px 10px 6px 36px;
-  height: auto;
-  white-space: normal;
-  overflow-wrap: anywhere;
-  line-height: 19px;
-  font-size: 13px;
-  color: var(--muted);
-  position: relative;
-}
-#catalog button:before {
-  content: "";
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 16px;
-  width: 1px;
-  background: var(--line);
-}
-#catalog button:hover:enabled {
-  color: var(--text);
-}
-#catalog button.active {
-  color: var(--gold);
-}
-#catalog button small {
-  display: block;
-  color: var(--subtle);
-  font-size: 11.5px;
-  font-weight: 400;
-}
-#catalog .reference {
-  display: flex;
-  align-items: center;
-  font-size: 13.5px;
-  font-weight: 500;
-  gap: 9px;
-  color: var(--subtle);
-  padding-left: 9px;
-}
-#catalog .reference:before,
-#catalog .reference:after {
-  display: none;
-}
-#catalog .reference svg {
-  width: 15px;
-  color: var(--gold);
-}
-#catalog button.active:after {
-  content: "";
-  position: absolute;
-  left: 13px;
-  top: 12px;
-  width: 7px;
-  height: 7px;
-  border-radius: 50%;
-  background: var(--gold);
-}
-#catalog p {
-  color: var(--muted);
-  padding: 0 10px;
-  font-size: 13px;
-}
 #source {
   container: source / inline-size;
 }
 .toolbar {
-  background: var(--panel);
   border-bottom: 1px solid var(--line);
-  padding: 0 16px 0 12px;
-  gap: 12px;
 }
 .fileBar {
   display: flex;
   align-items: center;
   gap: 4px;
-  flex: 1;
-  min-width: 0;
   height: 100%;
 }
 #tabs {
   height: 100%;
   min-width: 0;
-  flex: 1;
   container: tabs / inline-size;
 }
 #tabScroll {
@@ -1094,34 +772,7 @@ summary::-webkit-details-marker {
   pointer-events: none;
 }
 #moreTabs {
-  position: relative;
-  display: grid;
-  place-items: center;
   flex: none;
-  width: 26px;
-  height: 28px;
-  border-radius: 5px;
-  color: var(--soft);
-}
-#moreTabs svg {
-  transform: rotate(90deg);
-}
-#moreTabs select {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer;
-}
-#moreTabs option {
-  color: var(--text);
-  background: var(--panel);
-}
-#moreTabs:hover,
-#moreTabs:focus-within {
-  color: var(--gold);
-  background: var(--hover);
 }
 @container tabs (max-width:260px) {
   #tabs:has(#moreTabs) > .tab:not(.active) span {
@@ -1147,217 +798,11 @@ summary::-webkit-details-marker {
   height: 16px;
 }
 #tabs .manTab.active > button:first-child svg {
-  color: var(--gold);
-}
-#manBar {
-  position: relative;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 6px 12px;
-  background: var(--panel);
-  border-bottom: 1px solid var(--line);
-  font-size: 12px;
-  color: var(--muted);
-  flex: none;
-  z-index: 9;
-}
-#manBar button {
-  white-space: nowrap;
-  font-size: 12px;
-  height: 28px;
-  padding: 0 7px;
-}
-.refHistory,
-.refSwitch {
-  display: flex;
-  align-items: center;
-  flex: none;
-}
-.refHistory button {
-  font: 16px var(--mono) !important;
-}
-.refSwitch {
-  border: 1px solid var(--border);
-  padding: 2px;
-  border-radius: 6px;
-  background: var(--base);
-}
-#manBar .refSwitch button {
-  height: 24px;
-  padding: 0 10px;
-}
-.refSwitch button[aria-pressed="true"] {
-  background: var(--selected);
-  color: var(--gold);
-  font-weight: 600;
-}
-#manBar select,
-#refQuery {
-  border: 1px solid var(--border);
-  border-radius: 5px;
-  font: 13px var(--mono);
-  color: var(--strong);
-  background: var(--base);
-  height: 30px;
-}
-#manBar select {
-  padding: 0 6px;
-  max-width: 22%;
-  min-width: 80px;
-  text-overflow: ellipsis;
-}
-#manContext {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-#manSource,
-#manBar a {
-  color: var(--gold);
-}
-#manSource {
-  margin-left: auto;
-}
-#refSearch {
-  min-width: 136px;
-  flex: 0 1 356px;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-#refSearch .refField {
-  min-width: 0;
-  flex: 1;
-  display: flex;
-  align-items: center;
-}
-.refField > svg {
-  position: absolute;
-  margin-left: 10px;
-  width: 14px;
-  height: 14px;
-  color: var(--muted);
-}
-#refQuery {
-  width: 100%;
-  padding: 0 8px 0 31px;
-}
-#refQuery::placeholder {
-  font:
-    13px "Segoe UI",
-    system-ui,
-    sans-serif;
-  color: var(--muted);
-}
-#refResults {
-  position: absolute;
-  top: calc(100% - 1px);
-  width: min(488px, calc(100% - 16px));
-  max-height: min(350px, 44vh);
-  background: var(--panel);
-  box-shadow: 0 12px 30px #0005;
-  border: 1px solid var(--border);
-  overflow: auto;
-  overscroll-behavior: contain;
-  border-radius: 7px;
-  padding: 5px;
-  line-height: 1.55;
-}
-#refResults [role="option"] {
-  display: flex;
-  gap: 10px;
-  justify-content: space-between;
-  align-items: center;
-  cursor: pointer;
-  padding: 7px 10px;
-  font: 13px/1.5 var(--mono);
-  color: var(--soft);
-  border-radius: 4px;
-}
-#refResults [role="option"]:hover {
-  background: var(--hover);
-}
-#refResults [role="option"][aria-selected="true"] {
-  background: var(--selected);
-  color: var(--gold);
-}
-#refResults span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-#refResults small {
-  font:
-    12px "Segoe UI",
-    system-ui,
-    sans-serif;
-  white-space: nowrap;
-  color: var(--muted);
-}
-#refResults p {
-  margin: 8px 10px;
-}
-@container source (max-width:880px) {
-  #manContext,
-  .refHistory {
-    display: none;
-  }
-}
-@container source (max-width:620px) {
-  #manBar {
-    gap: 6px;
-    padding: 5px 7px;
-    flex-wrap: wrap;
-  }
-  #refSearch {
-    flex: 1;
-  }
-  #manBar .refSwitch button {
-    padding: 0 5px;
-  }
-  #manBar select {
-    max-width: 46%;
-  }
-  #refResults small {
-    font-size: 10px;
-  }
-}
-#manBar #editorTools {
-  position: static;
-  margin-left: 0;
-  padding: 0;
-  border: 0;
-  box-shadow: none;
-}
-@container source (max-width:760px) {
-  #manBar:has(#editorTools) {
-    flex-wrap: wrap;
-    gap: 4px;
-  }
-  #manBar:has(#editorTools) #refSearch {
-    flex: 1;
-  }
-  #manBar:has(#editorTools) #refVariants {
-    max-width: 30%;
-  }
-}
-@container source (max-width:470px) {
-  #manBar:has(#editorTools) #refSearch {
-    order: 1;
-    flex-basis: 60%;
-  }
-  #manBar:has(#editorTools) #refVariants {
-    order: 2;
-  }
-  #manBar #editorTools button {
-    min-width: 26px;
-    padding: 0 4px;
-  }
+  color: var(--text);
 }
 #editor .man-heading {
-  color: var(--gold);
-  font-weight: 700;
+  color: var(--strong);
+  font-weight: 600;
   letter-spacing: 0.04em;
 }
 #editor .man-subheading,
@@ -1369,7 +814,7 @@ summary::-webkit-details-marker {
   color: var(--green);
 }
 #editor .man-link {
-  color: var(--gold);
+  color: var(--link);
   text-decoration: underline;
   text-underline-offset: 3px;
   cursor: pointer;
@@ -1377,73 +822,16 @@ summary::-webkit-details-marker {
 #editor .man-link:hover {
   color: var(--strong);
 }
-/* CodeMirror subtracts the gutter from the widget width and adds it as padding. */
-.indexWidget {
-  box-sizing: content-box;
-  container-type: inline-size;
-}
-.indexLetters {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr);
-  gap: 6px 10px;
-  padding: 10px 16px 0 5px;
-  color: var(--soft);
-  font: 600 14px/28px var(--mono);
-}
-.indexLetters div {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 2px;
-}
-.indexLetters div:only-child {
-  grid-column: 1/-1;
-}
-.indexLetters button {
-  min-width: 0;
-  width: 26px;
-  height: 28px;
-  padding: 0;
-  border-radius: 4px;
-  color: var(--gold);
-  background: var(--bar);
-  border: 1px solid var(--line);
-}
-.indexLetters button:hover:enabled {
-  color: var(--accent-text);
-  background: var(--accent-soft);
-  border-color: var(--gold);
-}
-.indexLetters button:disabled {
-  color: var(--muted);
-  background: none;
-  border-color: transparent;
-}
-@container (max-width:470px) {
-  .indexLetters button {
-    width: 24px;
-  }
-}
-@container (max-width:390px) {
-  .indexLetters {
-    grid-template-columns: minmax(0, 1fr);
-    line-height: 20px;
-    row-gap: 4px;
-  }
-}
 .tab {
   height: 100%;
   flex: none;
   max-width: 100%;
   min-width: 0;
   position: relative;
-  padding: 0 10px;
   color: var(--muted);
   border-inline: 1px solid transparent;
 }
 .tab.active {
-  background: var(--base);
-  border-color: var(--line);
-  box-shadow: 0 1px var(--base);
   color: var(--text);
 }
 .tab.active:before {
@@ -1458,7 +846,6 @@ summary::-webkit-details-marker {
 .tab > button:first-child {
   color: inherit;
   min-width: 0;
-  font: 14px var(--mono);
   padding: 0;
   gap: 6px;
   justify-content: flex-start;
@@ -1489,38 +876,15 @@ summary::-webkit-details-marker {
 .tab .close svg {
   width: 14px;
 }
-#editorOptions {
-  display: flex;
-  align-items: center;
-  margin-left: auto;
-  flex: none;
-  gap: 2px;
-}
-#editorOptions button {
-  color: var(--muted);
-}
-#editorOptions button:hover {
-  color: var(--text);
-}
 #languages {
   --control-height: 34px;
   --control-pad: 8px;
   --control-gap: 6px;
-  background: var(--base);
-  padding: 3px;
-  border: 1px solid var(--line);
-  border-radius: 8px;
-  flex: none;
 }
-#languages button,
-#languages .standard {
-  height: var(--control-height);
+#languages button {
   border-radius: 6px;
-  font-weight: 600;
-  font-size: 15px;
 }
-#languages button[aria-pressed="true"],
-#languages .standard {
+#languages button[aria-pressed="true"] {
   background: var(--selected);
   color: var(--strong);
   box-shadow: 0 1px 3px #0004;
@@ -1539,72 +903,21 @@ summary::-webkit-details-marker {
   grid-area: 1/1/2/-1;
   justify-self: center;
 }
-#languages [aria-pressed="false"] #zigVersion,
-#languages [aria-pressed="false"] + .standard {
+#languages [aria-pressed="false"] #zigVersion {
   visibility: hidden;
-}
-.languageSlot {
-  display: grid;
-  grid-template-columns: max-content;
-}
-.languageSlot > * {
-  grid-area: 1/1;
-}
-/* The native select sizes to its widest option. Its padding leaves room for the icon and arrow. */
-#languages .standard {
-  position: relative;
-  display: flex;
-  align-items: center;
-}
-#languages .standard svg {
-  position: absolute;
-  left: var(--control-pad);
-  pointer-events: none;
-}
-#languages .standard::after {
-  content: "";
-  position: absolute;
-  right: calc(var(--control-pad) + 2px);
-  pointer-events: none;
-  width: 6px;
-  height: 6px;
-  border: solid currentColor;
-  border-width: 0 2px 2px 0;
-  transform: translateY(-2px) rotate(45deg);
-}
-#languages select {
-  appearance: none;
-  cursor: pointer;
-  height: 100%;
-  border: 0;
-  border-radius: inherit;
-  background: transparent;
-  text-align: center;
-  padding: 0 calc(var(--control-pad) + var(--control-gap) + 10px) 0
-    calc(var(--control-pad) + var(--control-gap) + var(--logo-size));
-}
-#languages select:disabled {
-  cursor: not-allowed;
-}
-#languages option {
-  background: var(--panel);
-  color: var(--text);
 }
 #run,
 #send,
 #confirm {
   background: var(--accent-fill);
-  color: #231a0c;
-  font-weight: 650;
+  color: var(--on-accent);
   padding: 0 13px;
 }
 /* Keep the slot stable between Run, Interrupt and Force kill. */
 #run {
   position: relative;
   display: grid;
-  height: 36px;
   margin-left: 0;
-  border-radius: 7px;
   min-width: max-content;
 }
 #run > span {
@@ -1627,23 +940,13 @@ summary::-webkit-details-marker {
   visibility: visible;
 }
 .bar #check {
-  border: 1px solid var(--border);
-  width: 124px;
-  height: 36px;
   gap: 6px;
-  padding: 0 10px;
-  color: var(--soft);
   font-size: 13px;
-  font-weight: 550;
   flex: none;
 }
 #check span {
   overflow: hidden;
   text-overflow: ellipsis;
-}
-.bar #check[data-kind="busy"],
-.bar #check[data-kind="warning"] {
-  color: var(--gold);
 }
 .bar #check[data-kind="ok"] {
   color: var(--green);
@@ -1651,15 +954,10 @@ summary::-webkit-details-marker {
 .bar #check[data-kind="bad"] {
   color: var(--danger);
 }
-#run svg {
-  width: 15px;
-  height: 15px;
-}
 #run:hover:enabled:not(.busy),
 #send:enabled:hover,
 #confirm:hover {
-  background: #ffc772;
-  color: #17120c;
+  background: var(--accent-hover);
 }
 #run.busy {
   background: var(--stop);
@@ -1667,7 +965,7 @@ summary::-webkit-details-marker {
 }
 kbd {
   font:
-    500 11px "Segoe UI",
+    500 11px Geist,
     system-ui,
     sans-serif;
   padding: 2px 5px;
@@ -1679,7 +977,6 @@ kbd {
   position: relative;
   flex: none;
   --arrow: 32px;
-  min-width: 152px;
 }
 #run {
   width: 100%;
@@ -1713,10 +1010,6 @@ kbd {
   max-height: calc(100dvh - 65px);
   overflow: auto;
   padding: 5px;
-  border-radius: 9px;
-  border: 1px solid var(--border);
-  background: var(--raised);
-  box-shadow: 0 9px 26px var(--shadow);
 }
 #signalMenu button {
   width: 100%;
@@ -1741,7 +1034,6 @@ kbd {
 }
 @container source (max-width:920px) {
   #runSlot {
-    min-width: 128px;
     --arrow: 30px;
   }
   #run.splitStop svg {
@@ -1750,7 +1042,6 @@ kbd {
 }
 @media (max-width: 640px) {
   #runSlot {
-    min-width: 106px;
     --arrow: 26px;
   }
   #run.splitStop {
@@ -1760,11 +1051,10 @@ kbd {
 }
 @media (max-width: 375px) {
   #runSlot {
-    min-width: 90px;
     --arrow: 22px;
   }
   #run.splitStop {
-    font-size: 11px;
+    font-size: 12px;
     padding: 0;
   }
 }
@@ -1777,7 +1067,6 @@ kbd {
   display: grid;
   place-items: center;
   overflow: hidden;
-  border-radius: 7px;
   background: var(--accent-soft);
   color: var(--accent-text);
   cursor: progress;
@@ -1828,128 +1117,59 @@ kbd {
   flex: 1;
   min-height: 0;
   overflow: hidden;
-  --map-width: 0px;
+  --track-width: 0px;
   --tool-gap: 8px;
 }
-#editor:has(#codeMap:not([hidden])) {
-  --map-width: clamp(54px, 6.2vw, 98px);
-}
-#editor.webManual {
-  --map-width: 0px !important;
-}
-#editor.webManual #codeMap {
-  display: none;
-}
-/* Keep the real editor input and Vim command bar, with the HTML occupying
-   the exact same grid cell as the invisible read-only motion buffer. */
-#editor.webManual .CodeMirror {
-  grid-column: 1;
-  z-index: 2;
-  pointer-events: none;
-  background: transparent;
-}
-#editor.webManual .CodeMirror-scroll {
-  opacity: 0;
-}
-#editor.webManual .CodeMirror-dialog {
-  pointer-events: auto;
-}
-#editor.webManual #editorTools {
-  right: 18px;
-}
-#editor.webManual #replaceText,
-#editor.webManual #replaceOne,
-#editor.webManual #replaceAll {
-  display: none;
-}
-#langref,
-.stdReference,
-.cReference {
-  grid-area: 2/1;
-  min-width: 0;
-  min-height: 0;
-  position: relative;
-  overflow: hidden;
-  container-type: inline-size;
-}
-#manBar #refContents {
-  color: var(--gold);
-  margin-left: auto;
-}
-#manBar:has(#refSearch:not([hidden])) #refContents {
-  margin-left: 0;
+#editor:has(#scrollTrack:not([hidden])) {
+  --track-width: 12px;
 }
 #findPanel,
 #editor .CodeMirror {
-  margin-right: var(--map-width);
+  margin-right: var(--track-width);
 }
-#codeMap {
+#scrollTrack {
   position: absolute;
   inset: 0 0 0 auto;
-  width: var(--map-width);
-  border-left: 1px solid var(--line);
-  background: var(--base);
-  color: var(--code);
-  cursor: pointer;
+  width: var(--track-width);
   touch-action: none;
   user-select: none;
   overflow: hidden;
 }
-#codeMap:focus-visible {
+#scrollTrack:focus-visible {
   outline: 2px solid var(--gold);
   outline-offset: -2px;
 }
-#codeMap canvas,
-#mapThumb {
+#scrollTrack canvas {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   pointer-events: none;
 }
-#mapThumb {
-  opacity: 0.75;
-  background: #8095b529;
-  border-block: 1px solid #8095b550;
-  border-right: 8px solid var(--muted);
+#scrollThumb {
+  position: absolute;
+  inset: 0 3px auto;
+  border-radius: 3px;
+  background: var(--fill-strong);
+  pointer-events: none;
 }
-#codeMap:hover #mapThumb,
-#codeMap:focus-visible #mapThumb {
-  opacity: 0.9;
-  background: #8095b544;
-  border-right-color: var(--soft);
-}
-#codeMap.dragging {
-  cursor: grabbing;
-}
-#codeMap.dragging #mapThumb {
-  opacity: 1;
-  background: #8095b55c;
-  border-right-color: var(--gold);
+#scrollTrack:is(:hover, :focus-visible, .dragging) #scrollThumb {
+  background: var(--muted);
 }
 #editorTools,
 #showIO {
   position: absolute;
   z-index: 4;
-  right: calc(var(--map-width) + var(--tool-gap));
+  right: calc(var(--track-width) + var(--tool-gap));
   background: var(--panel);
-  border: 1px solid var(--line);
   border-radius: 8px;
-  box-shadow: 0 2px 6px #0001;
 }
 #editorTools {
   grid-row: 2;
   top: min(12px, 10%);
-  padding: 2px;
-  gap: 2px;
-}
-#editor:has(.CodeMirror-dialog) #editorTools {
-  display: none;
 }
 #showIO {
   bottom: 16px;
-  width: 34px;
-  height: 34px;
   padding: 0;
 }
 #showIO:hover {
@@ -2007,7 +1227,7 @@ kbd {
   text-overflow: ellipsis;
   padding-right: 10px;
   color: var(--muted);
-  font: 11.5px var(--mono);
+  font: 12px var(--mono);
 }
 #findPanel button {
   gap: 4px;
@@ -2022,9 +1242,6 @@ kbd {
 }
 #replaceText {
   grid-column: 1;
-}
-#findPanel:not([hidden]) ~ #editorTools #find {
-  display: none;
 }
 #findPanel:not([hidden]) ~ .CodeMirror .CodeMirror-selected {
   outline: 1px solid var(--gold);
@@ -2090,15 +1307,15 @@ kbd {
 }
 .CodeMirror-foldgutter-folded:after {
   transform: rotate(-45deg);
-  color: var(--gold);
+  color: var(--soft);
   vertical-align: 2px;
 }
 .CodeMirror-foldgutter-open:hover {
   color: var(--strong);
 }
 .CodeMirror-foldmarker {
-  background: #ffb74d24;
-  color: var(--gold);
+  background: var(--fill-strong);
+  color: var(--soft);
   padding: 0 5px;
   margin: 0 3px;
   border-radius: 4px;
@@ -2154,7 +1371,7 @@ kbd {
   background: var(--selection-focus);
 }
 .CodeMirror .CodeMirror-matchingbracket {
-  background: #71809b55;
+  background: var(--fill-strong);
   outline: 1px solid currentColor;
 }
 .CodeMirror .CodeMirror-nonmatchingbracket {
@@ -2281,7 +1498,7 @@ li.CodeMirror-hint.languageHint {
   margin-left: auto;
 }
 .languageHint .includeHint {
-  color: var(--gold);
+  color: var(--muted);
   font-size: 12px;
   flex-shrink: 0;
 }
@@ -2337,7 +1554,7 @@ li.CodeMirror-hint.languageHint {
 }
 #signatureDocs {
   font:
-    13px/1.5 "Segoe UI",
+    13px/1.5 Geist,
     system-ui,
     sans-serif;
   overflow-wrap: anywhere;
@@ -2355,16 +1572,15 @@ li.CodeMirror-hint.languageHint {
 }
 #signatureDocs strong {
   font-weight: 600;
-  color: var(--gold);
+  color: var(--strong);
   margin-right: 7px;
 }
 .referenceLink {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: var(--gold);
   font:
-    600 12px/1.5 "Segoe UI",
+    600 12px/1.5 Geist,
     system-ui,
     sans-serif;
   white-space: nowrap;
@@ -2404,7 +1620,7 @@ a.referenceLink:after {
 #signatureHelp mark {
   background: var(--hint);
   color: var(--gold);
-  font-weight: 700;
+  font-weight: 600;
   border-radius: 3px;
   padding: 2px 0;
 }
@@ -2421,7 +1637,7 @@ a.referenceLink:after {
 }
 #symbolHover pre:first-line {
   color: var(--strong);
-  font-weight: 550;
+  font-weight: 500;
 }
 #symbolHover p {
   line-height: 1.55;
@@ -2432,7 +1648,7 @@ a.referenceLink:after {
 }
 #symbolHover .zigDoc {
   font:
-    14px/1.53 "Segoe UI",
+    14px/1.53 Geist,
     system-ui,
     sans-serif;
 }
@@ -2449,7 +1665,7 @@ a.referenceLink:after {
   margin: 4px 0;
 }
 #symbolHover .zigDoc li::marker {
-  color: var(--gold);
+  color: var(--muted);
 }
 #symbolHover .zigDoc strong {
   color: var(--strong);
@@ -2507,7 +1723,7 @@ a.referenceLink:after {
   margin: 9px 0 0;
 }
 .callDetails dt {
-  color: var(--gold);
+  color: var(--strong);
   font: 600 12px/1.6 var(--mono);
 }
 .callDetails dd {
@@ -2516,7 +1732,7 @@ a.referenceLink:after {
 .callDetails .resultLabel {
   color: var(--strong);
   font:
-    600 13px/1.45 "Segoe UI",
+    600 13px/1.45 Geist,
     system-ui,
     sans-serif;
 }
@@ -2540,7 +1756,7 @@ a.referenceLink:after {
   border-radius: 0 0 8px 8px;
   height: 34px;
   padding: 0 14px;
-  color: var(--gold);
+  color: var(--link);
   font-size: 12px;
   justify-content: space-between;
 }
@@ -2551,7 +1767,7 @@ a.referenceLink:after {
 .editionNote {
   color: var(--muted);
   font:
-    12px/1.5 "Segoe UI",
+    12px/1.5 Geist,
     system-ui,
     sans-serif;
 }
@@ -2561,7 +1777,7 @@ a.referenceLink:after {
 }
 .editionNote .apiOrigin {
   color: var(--soft);
-  font-weight: 550;
+  font-weight: 500;
 }
 .editionNote code + .apiOrigin {
   border-left: 1px solid var(--border);
@@ -2576,9 +1792,9 @@ a.referenceLink:after {
 #signatureDocs .openDoc {
   display: inline-flex;
   align-items: center;
-  color: var(--gold);
+  color: var(--link);
   font:
-    600 12px "Segoe UI",
+    600 12px Geist,
     system-ui,
     sans-serif;
   gap: 6px;
@@ -2617,7 +1833,7 @@ a.referenceLink:after {
 .CodeMirror-dialog-bottom {
   padding: 6px 12px;
   font: 14px/1.5 var(--mono);
-  color: var(--gold);
+  color: var(--text);
 }
 .CodeMirror-dialog-bottom > span:first-child {
   display: flex;
@@ -2639,11 +1855,11 @@ a.referenceLink:after {
   background: var(--search);
   color: var(--strong);
 }
-#io > section {
-  background: var(--console);
+#io > .console {
   container-type: inline-size;
 }
 #io .bar {
+  flex: none;
   border-bottom: 1px solid var(--line);
   height: 40px;
   padding: 0 12px;
@@ -2653,29 +1869,15 @@ a.referenceLink:after {
   display: flex;
   align-items: center;
   min-width: 0;
-  gap: 3px;
 }
 #io [role="tablist"] button {
   flex: none;
-  padding: 0 10px;
   gap: 7px;
-  font-size: 13px;
-  font-weight: 600;
   line-height: 1;
-  color: var(--muted);
-}
-#io [role="tablist"] button:hover {
-  color: var(--text);
 }
 #io [role="tablist"] button[aria-selected="true"] {
   flex: 0 1 auto;
   min-width: 0;
-  color: var(--strong);
-  background: var(--raised);
-  box-shadow: inset 0 0 0 1px var(--border);
-}
-#io [role="tablist"] button[aria-selected="true"] svg {
-  color: var(--gold);
 }
 /* Fit each tab to its current status, leaving room for the other controls. */
 #io #consoleTabs button {
@@ -2691,7 +1893,7 @@ a.referenceLink:after {
   }
 }
 .consoleStatus {
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 500;
   min-width: 0;
   overflow: hidden;
@@ -2703,18 +1905,10 @@ a.referenceLink:after {
   vertical-align: 1px;
   margin-inline-end: 4px;
 }
-footer,
 #inputHint {
   color: var(--muted);
-  font-size: 12px;
 }
-#target {
-  display: flex;
-  gap: 7px;
-  align-items: center;
-}
-.consoleStatus:before,
-#target:before {
+.consoleStatus:before {
   content: "";
   background: currentColor;
   width: 6px;
@@ -2725,12 +1919,11 @@ footer,
 .consoleStatus[data-kind="bad"] {
   color: var(--danger);
 }
-.consoleStatus[data-kind="ok"],
-#target.enabled:before {
+.consoleStatus[data-kind="ok"] {
   color: var(--green);
 }
 .consoleStatus[data-kind="busy"] {
-  color: var(--gold);
+  color: var(--muted);
 }
 .consoleStatus[data-kind="warning"] {
   color: var(--warning);
@@ -2744,11 +1937,6 @@ footer,
   #io #consoleTabs button {
     font-size: 12px;
     gap: 5px;
-  }
-}
-@container (475px < width <= 580px) {
-  #consoleTabs svg {
-    display: none;
   }
 }
 @container (max-width: 475px) {
@@ -2767,33 +1955,21 @@ footer,
   }
   #io [role="tablist"] button {
     padding-inline: 7px;
-    font-size: 12px;
     gap: 4px;
-  }
-  #io .input [role="tablist"] button svg {
-    display: none;
   }
 }
 @container (max-width: 290px) {
-  #io #consoleTabs svg {
-    display: none;
-  }
   #io #consoleTabs {
     gap: 1px;
   }
   #io #consoleTabs button {
     padding-inline: 4px;
   }
-  #io .console .actions button {
-    min-width: 24px;
-    padding: 0 3px;
-  }
 }
 .console pre,
 #programArgs,
 #stdin,
 #inputLinks {
-  padding: 16px 20px;
   overflow: auto;
   flex: 1;
   white-space: pre-wrap;
@@ -2883,15 +2059,15 @@ footer,
 }
 .console .location:hover,
 #inputLinks a:hover {
-  background: #ffbf5824;
+  background: var(--hover);
 }
 .CodeMirror .errorLine {
-  background: #ff67671c;
-  box-shadow: inset 2px 0 #f47777;
+  background: color-mix(in srgb, var(--danger) 11%, transparent);
+  box-shadow: inset 2px 0 var(--danger);
 }
 .CodeMirror .warningLine {
-  background: #ffbd5115;
-  box-shadow: inset 2px 0 #ffc466;
+  background: color-mix(in srgb, var(--warning) 9%, transparent);
+  box-shadow: inset 2px 0 var(--warning);
 }
 .CodeMirror .jumpLine::after {
   content: "";
@@ -2920,7 +2096,7 @@ footer,
   text-underline-offset: 3px;
 }
 .cm-caution {
-  text-decoration: underline wavy var(--gold);
+  text-decoration: underline wavy var(--warning);
   text-underline-offset: 3px;
 }
 .lens {
@@ -2956,11 +2132,10 @@ footer,
 }
 .metrics {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0 16px;
-  font: 11.5px/1.6 var(--mono);
-  padding: 5px 20px 11px;
+  gap: 12px;
+  margin-left: auto;
   color: var(--muted);
+  font-size: 12px;
 }
 .metrics:empty {
   display: none;
@@ -2993,25 +2168,13 @@ footer,
   line-height: 1.3;
   padding: 6px 16px 10px;
 }
-#hideIO {
-  margin-left: 7px;
-}
 #hideIO svg,
 #showIO svg {
   width: 18px;
   height: 18px;
 }
-#io .input [role="tabpanel"],
-#inputForm {
-  flex: 1;
-  min-height: 0;
-  display: flex;
-  flex-direction: column;
-}
 #inputEditor {
   position: relative;
-  flex: 1;
-  min-height: 0;
 }
 #stdin,
 #inputLinks {
@@ -3042,91 +2205,17 @@ footer,
 #inputLinks a:focus-visible {
   outline: 2px solid var(--gold);
 }
-.inputActions {
-  padding: 5px 15px 10px 20px;
-  gap: 8px;
-}
 #inputHint {
-  flex: 1;
-  font-size: 11.5px;
-}
-.inputActions button {
-  height: 30px;
   font-size: 12px;
 }
-#eof {
-  border: 1px solid var(--border);
-  padding: 0 10px;
+.inputActions button {
+  font-size: 12px;
 }
 #send svg {
   width: 14px;
 }
 #send:disabled {
-  background: var(--send-disabled);
   opacity: 1;
-  color: var(--disabled-text);
-}
-footer {
-  grid-column: 1/-1;
-  background: var(--bar);
-  border-top: 1px solid var(--line);
-  gap: 18px;
-  padding: 0 16px 0 8px;
-  white-space: nowrap;
-  overflow: hidden;
-  font-size: 11.5px;
-  user-select: none;
-}
-#info {
-  height: 100%;
-  flex: none;
-  padding: 0 8px;
-  color: var(--muted);
-  border-radius: 0;
-  border-right: 1px solid var(--line);
-}
-#referenceButton {
-  height: calc(100% - 4px);
-  flex: none;
-  gap: 6px;
-  padding: 0 10px;
-  margin-inline-end: -9px;
-  font-size: 13px;
-  font-weight: 600;
-  border-radius: 5px;
-  color: var(--accent-text);
-  border: 1px solid color-mix(in srgb, var(--gold) 40%, transparent);
-  background: color-mix(in srgb, var(--gold) 8%, transparent);
-}
-#referenceButton:hover {
-  border-color: var(--gold);
-  background: var(--accent-soft);
-}
-@media (max-width: 980px) {
-  #referenceButton span {
-    display: none;
-  }
-  #referenceButton {
-    margin-inline: 0;
-    padding: 0 4px;
-  }
-}
-#target {
-  color: var(--soft);
-}
-#toolchain[aria-busy="true"]::after {
-  content: " · Analyzing…";
-  color: var(--gold);
-}
-#checks {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-#documentState {
-  margin-left: auto;
-}
-#position {
-  font-family: var(--mono);
 }
 #vimMode {
   flex: none;
@@ -3148,11 +2237,7 @@ footer {
 #notice,
 #menu,
 dialog {
-  background: var(--raised);
   color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 10px;
-  box-shadow: 0 12px 35px var(--shadow);
 }
 #notice {
   position: fixed;
@@ -3187,7 +2272,7 @@ dialog {
   overflow-wrap: anywhere;
 }
 dialog::backdrop {
-  background: #020408a8;
+  background: var(--scrim);
 }
 dialog h2 {
   font-size: 19px;
@@ -3197,7 +2282,6 @@ dialog p {
 }
 dialog pre {
   white-space: pre-wrap;
-  font-size: 12px;
 }
 #about {
   width: min(680px, 92vw);
@@ -3220,36 +2304,8 @@ dialog pre {
 #about form button {
   color: var(--text);
 }
-#about #showNotices {
-  margin-left: auto;
-  font-size: 13px;
-  color: var(--gold);
-}
 #about .aboutBody {
   padding: 4px 24px 24px;
-}
-.aboutHelp {
-  font-size: 14px;
-  line-height: 1.55;
-}
-.aboutHelp h3 {
-  margin: 20px 0 0;
-  font-size: 16px;
-}
-.aboutHelp p {
-  margin: 7px 0 0;
-}
-.aboutHelp p:first-child {
-  margin-top: 14px;
-  color: var(--text);
-}
-.aboutHelp b {
-  font-weight: 600;
-  color: var(--text);
-}
-.aboutHelp code {
-  font: 13px var(--mono);
-  color: var(--accent-text);
 }
 #thirdParty {
   margin-top: 24px;
@@ -3293,7 +2349,7 @@ dialog pre {
 }
 #thirdParty details[open] summary:before {
   transform: rotate(45deg);
-  border-color: var(--gold);
+  border-color: var(--muted);
 }
 #thirdParty summary small {
   font: 12px var(--mono);
@@ -3338,7 +2394,14 @@ dialog pre {
   color: var(--accent-text);
 }
 #thirdParty a {
-  color: var(--gold);
+  color: var(--link);
+}
+#thirdParty .manualPage {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 6px 8px;
+  --dropdown-fill: var(--fill);
 }
 #thirdParty pre {
   margin: 0 6px 6px;
@@ -3350,16 +2413,6 @@ dialog pre {
   color: var(--subtle);
   background: var(--base);
 }
-#thirdParty select {
-  max-width: 100%;
-  margin-left: 6px;
-  border-radius: 4px;
-  padding: 3px 6px;
-  border: 1px solid var(--border);
-  color: var(--text);
-  background: var(--base);
-  font: 12px var(--mono);
-}
 @media (max-width: 600px) {
   #thirdParty summary {
     grid-template-columns: 10px minmax(0, 1fr);
@@ -3368,241 +2421,47 @@ dialog pre {
     grid-column: 2;
     text-align: left;
   }
-  #thirdParty select {
-    display: block;
-    margin: 4px 0;
-  }
 }
 #settings,
-#picker,
 #capture {
   padding: 0;
   max-width: none;
   overflow: hidden;
   font-size: 14px;
 }
-#settings {
-  width: min(810px, 96vw);
-  height: min(820px, 92dvh);
-}
-#settingsForm,
-#picker[open] {
+#settingsForm {
   display: flex;
   flex-direction: column;
   height: 100%;
 }
 #settings header,
-#settings .choice,
-.shortcutTools,
-.shortcutRow,
-.settingsBottom,
-#picker header,
 #capture header,
-.keyGroup,
-.captureButtons,
-#vimOptions {
+.captureButtons {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 #settings header,
-.settingsBottom,
-.shortcutRow,
 #capture header {
   justify-content: space-between;
 }
-#settings header,
-#settings .choice,
-.shortcutTools,
-#vimOptions,
-.settingsBottom,
-#picker header {
-  padding: 8px 18px;
-}
-#settings header,
-#picker header {
-  padding-top: 14px;
+#settings header {
+  padding: 14px 18px 8px;
 }
 #settings h2,
-#picker h2,
 #capture h2 {
   font-size: 17px;
 }
-#settings .choice {
-  padding-bottom: 12px;
-  border-bottom: 1px solid var(--border);
-}
-#settings .segments {
-  width: 186px;
-  margin-right: auto;
-  border: 1px solid var(--border);
-  background: var(--base);
-  border-radius: 8px;
-  font-size: 13px;
-  display: flex;
-  padding: 3px;
-  gap: 2px;
-}
-#settings .segments label {
-  position: relative;
-  flex: 1;
-  cursor: pointer;
-  text-align: center;
-}
-#settings .segments input {
-  position: absolute;
-  inset: 0;
-  opacity: 0;
-  margin: 0;
-  height: 100%;
-  cursor: pointer;
-}
-#settings .segments span {
-  display: block;
-  color: var(--soft);
-  border-radius: 5px;
-  padding: 4px 0;
-}
-#settings .segments input:checked + span {
-  background: var(--accent-soft);
-  color: var(--accent-text);
-  font-weight: 600;
-}
-#settings .segments input:focus-visible + span {
-  outline: 2px solid var(--gold);
-}
-#settings select,
-#picker select {
-  background: var(--panel);
-  color: var(--text);
-  border: 1px solid var(--border);
-  border-radius: 6px;
-  padding: 5px;
-  max-width: 100%;
-  font-size: 13px;
-}
 #settings button,
-#picker button,
 #capture button {
   font-size: 13px;
 }
 /* Keep the next control in place when a setting changes on blur. */
-#bindingsLabel,
-#vimOptions [data-option],
-#inlayOptions label > span,
-#completionOptions label > span {
-  position: relative;
+#bindingsLabel {
   display: inline-block;
   white-space: nowrap;
-  padding-right: 16px;
 }
-#bindingsLabel .modifiedStar,
-#vimOptions .modifiedStar,
-#inlayOptions label .modifiedStar,
-#completionOptions .modifiedStar {
-  position: absolute;
-  right: 0;
-  top: 50%;
-  transform: translateY(-50%);
-}
-#vimOptions {
-  flex-wrap: wrap;
-  font-size: 12px;
-  color: var(--soft);
-  padding-block: 10px 3px;
-}
-#vimOptions input {
-  width: auto;
-  height: auto;
-  vertical-align: middle;
-  margin: 0 4px;
-}
-#vimOptions input[type="text"] {
-  width: 36px;
-  text-align: center;
-  padding: 5px;
-}
-#vimOptions input[type="number"] {
-  width: 78px;
-  padding: 5px;
-}
-#inlayOptions,
-#completionOptions {
-  padding: 8px 18px;
-  font-size: 13px;
-  border-bottom: 1px solid var(--border);
-}
-#completionOptions {
-  display: flex;
-  align-items: center;
-  gap: 6px 12px;
-  flex-wrap: wrap;
-}
-#inlayOptions > div {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(224px, 100%), 1fr));
-  gap: 6px 0;
-  margin-top: 8px;
-}
-#inlayOptions label,
-#completionOptions label {
-  display: flex;
-  align-items: center;
-  font-size: 12px;
-  color: var(--soft);
-  cursor: pointer;
-}
-#inlayOptions input,
-#completionOptions input {
-  margin: 0 6px 0 0;
-  width: 14px;
-  height: 14px;
-  cursor: inherit;
-  accent-color: var(--gold);
-}
-#inlayOptions label:has(:disabled) {
-  color: var(--muted);
-  cursor: default;
-}
-.shortcutTools {
-  padding-bottom: 12px;
-}
-.shortcutTools input {
-  min-width: 80px;
-  flex: 1;
-}
-#shortcuts,
-#pickerList {
-  min-height: 0;
-  flex: 1;
-  overflow: auto;
-  overscroll-behavior: contain;
-  background: var(--base);
-  border-block: 1px solid var(--border);
-  scrollbar-gutter: stable;
-  scroll-padding-top: 34px;
-}
-#shortcuts summary {
-  cursor: pointer;
-  background: var(--panel);
-  padding: 7px 18px;
-  color: var(--soft);
-  font-size: 12px;
-  font-weight: 600;
-  position: sticky;
-  top: 0;
-  z-index: 1;
-}
-.shortcutRow {
-  min-height: 44px;
-  font-size: 13px;
-  padding: 6px 18px;
-  border-bottom: 1px solid var(--line);
-}
-.shortcutRow small,
-#settingsNote,
-#picker small,
-#pickerHelp {
+#settingsNote {
   display: block;
   font-size: 12px;
   color: var(--muted);
@@ -3613,22 +2472,7 @@ dialog pre {
 :root[data-theme="light"] #settings {
   --modified: #b94d00;
 }
-.modifiedStar {
-  color: var(--modified);
-  font-size: 12px;
-  line-height: 1;
-  margin-left: 4px;
-}
-.keyGroup {
-  flex-wrap: wrap;
-  justify-content: flex-end;
-  gap: 4px;
-  max-width: 56%;
-}
-.keyGroup kbd,
-.keyGroup button,
 #sequence kbd,
-#picker kbd,
 #recorded {
   display: inline-flex;
   align-items: center;
@@ -3643,66 +2487,23 @@ dialog pre {
   min-height: 26px;
   height: auto;
 }
-.keyGroup .binding:hover,
-.shortcutTools button:hover {
-  color: var(--gold);
-}
-.keyGroup button:hover,
-.shortcutTools button:hover {
-  border-color: currentColor;
-}
-.keyGroup button {
-  height: 26px;
-  padding: 3px 6px;
-}
-.keyActions {
-  display: inline-flex;
-  gap: 4px;
-  flex: none;
-}
-.binding + .keyActions {
-  margin-inline-start: 6px;
-}
-.keyActions button {
-  background: color-mix(in srgb, currentColor 10%, var(--base));
-  border-color: color-mix(in srgb, currentColor 42%, var(--base));
-}
-.keyActions button:hover:enabled {
-  background: color-mix(in srgb, currentColor 19%, var(--base));
-  border-color: currentColor;
-}
-#settings .resetKey {
-  color: var(--danger);
-}
 #settings .addKey {
   color: var(--green);
   font-size: 16px;
   font-weight: 600;
 }
-.keyGroup svg {
-  color: var(--muted);
-  height: 13px;
-  width: 13px;
-  margin-left: 4px;
-}
-.shortcutTools button,
-#settings .choice button,
 .captureButtons button {
   border: 1px solid var(--border);
   padding: 0 9px;
 }
 #settingsNote.problem,
-.shortcutRow small.problem,
 #captureNote.problem {
   color: var(--danger);
-}
-.settingsBottom {
-  padding-block: 12px;
 }
 #settings .done,
 #capture .done {
   background: var(--accent-fill);
-  color: #231a0c;
+  color: var(--on-accent);
   padding: 0 18px;
   font-weight: 600;
   height: 34px;
@@ -3724,46 +2525,6 @@ dialog pre {
 .captureButtons {
   justify-content: flex-end;
   flex-wrap: wrap;
-}
-#picker[open] {
-  width: min(620px, 94vw);
-  height: min(510px, 78dvh);
-}
-#picker header button {
-  margin-left: auto;
-}
-#pickerQuery {
-  margin: 4px 16px 12px;
-  width: calc(100% - 32px);
-}
-#pickerList {
-  scroll-padding-top: 0;
-}
-#pickerList button {
-  width: 100%;
-  text-align: left;
-  white-space: normal;
-  height: auto;
-  min-height: 38px;
-  justify-content: space-between;
-  padding: 8px 16px;
-  gap: 10px;
-  border-radius: 0;
-  color: var(--text);
-}
-#pickerList button[aria-selected="true"] {
-  background: var(--accent-soft);
-  box-shadow: inset 3px 0 var(--gold);
-}
-#pickerList kbd {
-  flex-shrink: 0;
-  max-width: 40%;
-}
-#pickerHelp,
-#pickerList p,
-#shortcuts p {
-  padding: 10px 18px;
-  margin: 0;
 }
 #sequence {
   position: fixed;
@@ -3789,113 +2550,17 @@ dialog pre {
   margin: 5px 0;
 }
 @media (max-width: 600px) {
-  #settings header,
-  #settings .choice,
-  .shortcutTools,
-  .settingsBottom,
-  #vimOptions,
-  #completionOptions,
-  #inlayOptions,
-  .shortcutRow {
+  #settings header {
     padding-inline: 10px;
-  }
-  .shortcutTools {
-    gap: 5px;
-    flex-wrap: wrap;
-  }
-  #settings .choice {
-    gap: 5px;
-    font-size: 13px;
-  }
-  #settings .segments {
-    font-size: 12px;
-  }
-  #settings .keyGroup button {
-    padding-inline: 4px;
-  }
-  .shortcutRow .keyGroup button,
-  .shortcutRow .keyGroup kbd {
-    font-size: 11px;
-  }
-  .shortcutRow .keyGroup {
-    max-width: 54%;
-  }
-  .keyGroup button:not(.binding) {
-    min-width: 24px;
-  }
-  #settings .choice button,
-  .shortcutTools button,
-  #settings select {
-    font-size: 12px;
-    padding-inline: 5px;
-  }
-  .shortcutTools input {
-    flex-basis: 100%;
-  }
-  #settings {
-    height: 96dvh;
-  }
-  .shortcutRow {
-    font-size: 12px;
-  }
-  .keyGroup {
-    max-width: 50%;
   }
 }
 @media (max-width: 460px) {
   #bindingsLabel {
-    position: absolute;
-    width: 1px;
-    height: 1px;
     overflow: hidden;
-    clip-path: inset(50%);
-  }
-  #settings .segments input[value="vim"]:checked + span::after {
-    content: "★";
-    font-size: 11px;
-    color: var(--modified);
-    margin-left: 3px;
-  }
-  #settings .segments label {
-    flex-basis: auto;
-  }
-  #settings .choice button {
-    padding-inline: 3px;
-  }
-}
-@media (max-height: 540px), (max-width: 530px) and (max-height: 740px) {
-  #settingsForm {
-    overflow: auto;
-  }
-  #shortcuts {
-    flex: none;
-    overflow: visible;
-  }
-  .settingsBottom {
-    position: sticky;
-    bottom: 0;
-    background: var(--raised);
   }
 }
 #prompt {
   width: 390px;
-}
-#prompt.pathPrompt {
-  position: fixed;
-  inset: 52px auto auto 8px;
-  margin: 0;
-  z-index: 80;
-  max-height: calc(100dvh - 60px);
-  overflow: auto;
-  padding: 13px;
-  width: min(330px, var(--path-width));
-}
-#prompt.pathPrompt h2 {
-  font-size: 15px;
-}
-#prompt.pathPrompt p {
-  margin: 8px 0;
-  font-size: 13px;
 }
 #prompt .actions {
   justify-content: flex-end;
@@ -3924,29 +2589,13 @@ dialog pre {
     display: none;
   }
 }
-@media (max-width: 1050px) {
-  #checks {
-    display: none;
-  }
-  footer {
-    gap: 12px;
-  }
-}
 @container source (max-width:920px) {
   kbd,
   #check span {
     display: none;
   }
-  .bar #check {
-    width: 36px;
-    padding: 0;
-  }
   .toolbar {
     padding-inline: 9px;
-    gap: 8px;
-  }
-  .tab {
-    padding: 0 6px;
   }
 }
 @media (max-width: 880px) {
@@ -3976,83 +2625,32 @@ dialog pre {
   .row > button + button {
     opacity: 1;
   }
-  footer:has(#vimMode:not([hidden])) #toolchain {
-    display: none;
-  }
 }
 @media (max-width: 640px) {
   #workspace {
     --bottom: max(334px, 46%);
     --logo-size: 20px;
-    grid-template-rows: minmax(0, 1fr) 27px;
   }
   #work {
     grid-template-rows: minmax(0, 1fr) 1px clamp(
-        306px,
-        var(--bottom),
+        220px,
+        var(--pane-size, var(--bottom)),
         calc(100% - 140px)
       );
-  }
-  #io {
-    grid-template-columns: 1fr;
-    grid-template-rows: minmax(0, 1fr) 1px clamp(134px, 47%, 220px);
-  }
-  #io:has(#argsPanel:not([hidden])) {
-    grid-template-rows: minmax(0, 1fr) 1px auto;
-  }
-  #io .input #argsPanel {
-    flex: none;
-  }
-  #programArgs {
-    flex: none;
-    line-height: 19px;
-    padding-block: 5px;
-  }
-  #ioSplit {
-    pointer-events: none;
-  }
-  #ioSplit:after {
-    display: none;
-  }
-  .toolbar {
-    gap: 5px;
-    height: 50px;
-  }
-  #toolchain,
-  #documentState {
-    display: none;
   }
   #languages {
     --control-height: 30px;
     --control-pad: 6px;
     --control-gap: 5px;
   }
-  #languages button,
-  #languages .standard {
-    font-size: 13px;
-  }
-  .bar #check {
-    width: 32px;
-    height: 32px;
-  }
   #run {
-    padding: 0 9px;
-    font-size: 13px;
     gap: 5px;
-    height: 32px;
   }
   #editor {
     --tool-gap: 5px;
   }
-  #editor:has(#codeMap:not([hidden])) {
-    --map-width: 34px;
-  }
   #editorTools {
     top: 6px;
-    padding: 1px;
-  }
-  #editorTools button {
-    height: 28px;
   }
   #showIO {
     bottom: 10px;
@@ -4081,37 +2679,8 @@ dialog pre {
   #io .bar {
     height: 34px;
   }
-  #io [role="tablist"] button {
-    height: 27px;
-  }
-  #programArgs,
-  #stdin,
-  .console pre,
-  #inputLinks {
-    padding-inline: 13px;
-    font-size: 13px;
-  }
-  #stdin,
-  .console pre,
-  #inputLinks {
-    padding-block: 6px;
-  }
-  .inputActions {
-    padding: 3px 12px 8px;
-  }
-  .inputActions button {
-    height: 26px;
-  }
-  .metrics {
-    font-size: 10px;
-    padding: 2px 12px 5px;
-  }
-  footer {
-    padding: 0 10px 0 2px;
-    gap: 8px;
-  }
-  #position {
-    margin-left: auto;
+  .console pre {
+    padding: 6px 13px;
   }
   #about form {
     padding: 10px 10px 10px 16px;
@@ -4120,47 +2689,12 @@ dialog pre {
     padding: 0 16px 16px;
   }
 }
-@media (max-width: 500px) {
-  #workspace {
-    position: relative;
-  }
-  #editorOptions {
-    position: absolute;
-    right: 4px;
-    bottom: 0;
-    height: 27px;
-  }
-  #editorOptions button {
-    height: 27px;
-  }
-  footer {
-    padding-right: 104px;
-  }
-  #target {
-    display: block;
-    overflow: hidden;
-    text-overflow: ellipsis;
-  }
-  #target:before {
-    display: inline-block;
-    margin-right: 7px;
-    vertical-align: middle;
-  }
-  footer:has(#vimMode:not([hidden])) #target {
-    display: none;
-  }
-}
 @media (max-width: 420px) {
   .toolbar {
-    gap: 3px;
     padding-inline: 4px;
-  }
-  .tab {
-    padding: 0 4px;
   }
   .tab > button:first-child {
     gap: 4px;
-    font-size: 12px;
   }
   .row .lang-icon,
   .tab > button:first-child svg {
@@ -4173,11 +2707,7 @@ dialog pre {
   }
 }
 @media (max-width: 355px) {
-  .toolbar {
-    gap: 2px;
-  }
   .bar #check {
-    width: 26px;
     min-width: 26px;
   }
   #run {
@@ -4186,29 +2716,19 @@ dialog pre {
 }
 @container source (max-width:760px) {
   .toolbar {
-    display: grid;
     grid-template-columns: auto minmax(0, 1fr) auto auto;
     grid-template-rows: 46px auto;
-    height: auto;
-    row-gap: 0;
-    padding-bottom: 6px;
   }
   #languages {
     grid-row: 2;
     grid-column: 1/-1;
     justify-self: center;
   }
-  .tab.active {
-    box-shadow: none;
-  }
 }
 /* Leave room for both search fields and code on short landscape screens. */
 @media (max-height: 600px) {
   body {
     overflow: auto;
-  }
-  #workspace {
-    min-height: 460px;
   }
 }
 @media (max-width: 1210px) and (max-height: 520px) {
@@ -4226,29 +2746,16 @@ dialog pre {
   min-width: 0;
   flex: 1;
 }
-#workspace #source .toolbar {
-  gap: 5px;
+#lab #source .toolbar {
   padding: 0 8px;
 }
-#source .fileBar #commands {
-  color: var(--muted);
-}
-#lab #workspace #source #languages {
+#lab :is(#source, #barSlot) #languages {
   display: flex;
   flex: none;
 }
 #workspace #editor .CodeMirror .traceLine {
-  background: var(--selected);
+  background: var(--warm);
 }
 #workspace .console:has(#tests:not([hidden])) {
   grid-template-rows: auto minmax(0, 1fr);
-}
-#workspace #sidebar #exampleToggle {
-  font-size: 13px;
-}
-#workspace #sidebar #exampleToggle[aria-expanded="false"]::after {
-  content: "▸";
-}
-#workspace #sidebar #exampleToggle[aria-expanded="true"]::after {
-  content: "▾";
 }

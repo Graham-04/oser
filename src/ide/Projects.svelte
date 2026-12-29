@@ -9,7 +9,7 @@
 
 {#if dialog}
   <div class="refBar">
-    <strong>Browse roadmap</strong>
+    <strong>Roadmap</strong>
     <button aria-label="Close roadmap" onclick={() => studio.closeDialogs()}><Icon name="close" /></button>
   </div>
 {/if}

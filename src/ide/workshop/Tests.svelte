@@ -155,7 +155,6 @@
       <label>Expected stderr<textarea rows="2" bind:value={stderr}></textarea></label>
       <label>Exit code<input required type="number" step="1" bind:value={code} /></label>
       <div class="toolRow wide">
-        <p>Use Enter for a literal newline. Saved on this device.</p>
         <button type="button" class="outline push" onclick={() => (adding = false)}>
           Cancel
         </button><button class="primary">Save case</button>
@@ -174,7 +173,7 @@
                     : "× Fail"
                   : running && i === results.length
                     ? "… Run"
-                    : "· " + String(i + 1).padStart(2, "0")}
+                    : String(i + 1).padStart(2, "0")}
               </span>{test.name}<small>{test.args}</small>
             </summary>
             <div class="caseDetail">
@@ -191,7 +190,7 @@
                   </span><code>
                     {visible(test[key])}
                   </code><code class:bad={row && row.actual[key] !== test[key]}>
-                    {row ? visible(row.actual[key]) : "—"}
+                    {row ? visible(row.actual[key]) : "-"}
                   </code>
                 {/each}
               </div>

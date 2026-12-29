@@ -1,0 +1,411 @@
+/* Pane headers */
+#lab #siteBack strong {
+  padding-left: 4px;
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 500;
+}
+#lab #siteBack button {
+  height: 28px;
+  padding: 0 8px;
+  color: var(--muted);
+  font-size: 13px;
+}
+#lab #siteBack button:hover {
+  color: var(--text);
+  background: none;
+}
+#lab #siteBack svg {
+  width: 16px;
+  height: 16px;
+}
+#lab #complete svg {
+  border: 0;
+  padding: 0;
+}
+/* Text to read is a step larger than the controls around it. */
+#lab .prose {
+  font-size: var(--text-read);
+  line-height: 1.6;
+}
+#lab .prose h1 {
+  font-weight: 600;
+  letter-spacing: -0.2px;
+}
+#lab .eyebrow {
+  font:
+    12px/1.5 Geist,
+    system-ui;
+  letter-spacing: 0;
+  color: var(--muted);
+}
+#lab .prose pre {
+  border: 0;
+  background: var(--raised);
+}
+#lab .prose pre code {
+  color: var(--code);
+}
+#lab .prose .bookActions button {
+  border: 0;
+  background: var(--raised);
+}
+/* Code named in a heading reads as part of the heading. */
+#lab .prose :is(h1, h2, h3, summary) code {
+  padding: 0;
+  background: none;
+  font: inherit;
+  letter-spacing: inherit;
+}
+#lab #reading .platform {
+  font-size: var(--text-ui);
+  margin: 4px 0 16px;
+}
+#lab #reading .sample {
+  margin: 16px 0 24px;
+  border-radius: 8px;
+  background: var(--raised);
+}
+#lab #reading .sample pre {
+  margin: 0;
+  padding: 4px 12px 12px;
+  background: none;
+}
+/* One left edge: text starts 16px in, and pills reach 8px past it. */
+#lab[data-mode="split"] :is(#reading, .splitPage.prose) {
+  padding: 12px 16px 24px;
+}
+/* Where the open exercise is, in the same place as the roadmap's own header */
+#lab #projectBar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 40px;
+  padding: 0 8px;
+  background: var(--panel);
+  color: var(--muted);
+}
+#lab #projectBar[hidden] {
+  display: none;
+}
+#lab #projectBar button {
+  height: 28px;
+  padding: 0 8px;
+  font-size: 13px;
+}
+/* The arrow sits on the text edge below, 16px in. */
+#lab #projectBar #toRoadmap {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  padding-left: 5px;
+  color: var(--text);
+  font-weight: 500;
+}
+#lab #toRoadmap svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  color: var(--muted);
+}
+#lab #toRoadmap:hover svg {
+  color: var(--text);
+}
+#lab #toRoadmap span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#lab #projectBar > :last-child {
+  flex: none;
+  margin-left: auto;
+}
+#lab #siteTabs {
+  display: flex;
+  gap: 2px;
+  padding-left: 8px;
+}
+#lab #siteTabs button {
+  width: 28px;
+  padding: 0;
+  color: var(--muted);
+}
+#lab #siteTabs button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+#lab #siteTabs button[aria-pressed="true"] {
+  background: var(--selected);
+  color: var(--text);
+}
+#lab #siteTabs svg {
+  width: 16px;
+  height: 16px;
+}
+#lab #reader .trail button {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: 28px;
+  padding: 0 8px 0 4px;
+  background: none;
+  color: var(--muted);
+  font-size: 13px;
+  font-weight: 400;
+}
+#lab #reader .trail button:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+#lab #reader .trail svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+}
+#lab #reader .trail button span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#lab #reader nav.trail {
+  margin: 0 -8px 12px;
+}
+/* Everything that folds is one kind of row, with its text lined up below the title. */
+#lab[data-mode="split"] #reading #concepts-to-learn {
+  display: block;
+  margin: 20px 0 4px;
+  padding: 0;
+  border: 0;
+  color: var(--text);
+  font-size: var(--text-read);
+  font-weight: 600;
+  letter-spacing: 0;
+}
+#lab #reading .conceptList {
+  margin: 0;
+}
+#lab
+  :is(#reading, #splitPaper)
+  :is(.firstTry, .topicPages, .prepare, .area, .lessonConcept, .conceptList > li) {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+#lab :is(#reading, #splitPaper) :is(.firstTry, .topicPages, .prepare, .area, .lessonConcept) > summary {
+  display: flex;
+  align-items: flex-start;
+  gap: 4px;
+  margin: 0 -8px;
+  padding: 5px 8px 5px 4px;
+  border-radius: 6px;
+  color: var(--text);
+  font-size: var(--text-read);
+  font-weight: 400;
+  line-height: 1.45;
+}
+#lab :is(#reading, #splitPaper) details > summary:hover {
+  background: var(--hover);
+  color: var(--text);
+}
+#lab #reading .lessonConcept > summary strong {
+  font-weight: inherit;
+}
+#lab :is(#reading, #splitPaper) details[open] > summary {
+  font-weight: 500;
+}
+#lab
+  :is(#reading, #splitPaper)
+  :is(.firstTry, .topicPages, .prepare, .area, .lessonConcept)
+  > summary::before {
+  margin: 8px 6px 0 5px;
+  color: var(--muted);
+}
+#lab
+  :is(#reading, #splitPaper)
+  :is(.firstTry, .topicPages, .prepare, .area, .lessonConcept)
+  > :not(summary) {
+  margin: 0 0 8px 16px;
+  padding: 0;
+  color: var(--subtle);
+  font-size: var(--text-read);
+  line-height: 1.6;
+}
+#lab :is(#reading, #splitPaper) :is(.topicPages, .prepare) > p {
+  margin-bottom: 4px;
+}
+#lab #reading .sources {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 2px 12px;
+}
+#lab #reading .sources dt {
+  color: var(--muted);
+  font-weight: 400;
+}
+#lab #reading .sources dd {
+  margin: 0;
+}
+#lab #reading .sources :is(a, button) {
+  text-decoration: none;
+}
+#lab #reading .sources :is(a, button):hover {
+  text-decoration: underline;
+}
+#lab #reading .lessonConcept > button[data-quiz] {
+  height: 24px;
+  margin-bottom: 12px;
+  padding: 0 8px;
+  border-radius: 6px;
+  background: var(--fill);
+  color: var(--text);
+  font-size: 12px;
+}
+#lab #reading .lessonConcept > button[data-quiz]:hover {
+  background: var(--fill-strong);
+  text-decoration: none;
+}
+/* One page link. Site-wide links are in Guides and reference. */
+#lab .siteFooter {
+  margin-top: 16px;
+  padding: 0;
+  border: 0;
+  font-size: 12px;
+  line-height: 18px;
+}
+#lab .siteFooter a {
+  color: var(--muted);
+}
+/* Finishing an exercise. Back is on the left. Green marks it done, then Next turns gold. */
+#lab #lessonNav {
+  padding-inline: 16px;
+  border-top-color: var(--line);
+  gap: 8px;
+  height: 52px;
+}
+#lab #lessonNav button {
+  height: 32px;
+  border: 0;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+}
+#lab #lessonNav #prev {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  margin: 0 auto 0 0;
+  padding: 0;
+  background: var(--fill);
+  color: var(--text);
+}
+#lab #lessonNav #complete {
+  gap: 6px;
+  margin: 0;
+  padding: 0 12px 0 8px;
+  background: var(--done-soft);
+  color: var(--done);
+}
+#lab #lessonNav #complete:hover {
+  background: color-mix(in srgb, var(--done) 22%, transparent);
+}
+#lab #lessonNav #complete svg {
+  width: 16px;
+  height: 16px;
+  stroke: currentColor;
+  stroke-width: 2.25;
+}
+#lab #lessonNav #next {
+  gap: 6px;
+  padding: 0 10px 0 12px;
+  background: var(--fill);
+  color: var(--text);
+}
+#lab #lessonNav :is(#prev, #next):hover:enabled {
+  background: var(--fill-strong);
+}
+#lab #lessonNav #prev:disabled {
+  opacity: 0.4;
+}
+#lab #lessonNav #complete[aria-pressed="true"]:not(:hover) {
+  background: none;
+}
+#lab #lessonNav #complete[aria-pressed="true"] + #next {
+  background: var(--accent-fill);
+  color: var(--on-accent);
+}
+#lab #lessonNav #complete[aria-pressed="true"] + #next:hover {
+  background: var(--accent-hover);
+}
+#lab #lessonNav button:active:enabled {
+  transform: translateY(0.5px);
+}
+#lab #reading .sample header button {
+  position: static;
+  height: 24px;
+  margin: 0;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 400;
+  background: var(--fill);
+  color: var(--text);
+}
+#lab #reading .sample header button:hover {
+  background: var(--fill-strong);
+}
+#lab #reading .sample header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 6px 6px 0 12px;
+  color: var(--muted);
+  font-size: 12px;
+  padding-top: 8px;
+  padding-right: 8px;
+}
+#lab .siteFooter a:not(:hover),
+#lab .siteFooter a {
+  text-decoration: underline;
+  text-decoration-color: var(--line);
+  text-underline-offset: 3px;
+}
+#lab .siteFooter a:hover {
+  color: var(--text);
+  text-decoration: none;
+  text-decoration-color: currentColor;
+}
+html[data-collapsed] #lab[aria-busy] :is(#reader, #lessonSplit) {
+  display: none;
+}
+#lab #siteBack {
+  justify-content: space-between;
+}
+#lab #siteBack #sitePrevious {
+  min-width: 0;
+  gap: 3px;
+}
+#lab #reader #returnLesson {
+  flex: none;
+  background: var(--fill);
+  color: var(--text);
+}
+#lab #returnLesson svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+#lab #returnLesson:hover {
+  background: var(--fill-strong);
+}
+#lab #reading .sample > :not(header, pre) {
+  margin: 0;
+  padding: 4px 12px 10px;
+}
+@media (width > 820px) {
+  #lab[data-mode="tabs"] #discuss {
+    top: 46px;
+  }
+}

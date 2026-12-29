@@ -111,12 +111,12 @@
   <div class="account-title">
     <h2 id="account-heading">{titles[mode]}</h2>
     <button
-      class="plain"
+      class="close"
       aria-label="Close account"
       disabled={busy}
       onclick={() => modal.close()}
     >
-      Close
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" /></svg>
     </button>
   </div>
   {#if mode === "account" && user}
@@ -145,11 +145,6 @@
       }}
     >
       {#if mode === "register" || mode === "login"}
-        <p>
-          {mode === "register"
-            ? "Your username is public. Use 3–24 letters, numbers or underscores, starting with a letter."
-            : "Sign in to join exercise discussions."}
-        </p>
         <label>
           Username
           <input
@@ -162,6 +157,9 @@
             pattern={"[A-Za-z][A-Za-z0-9_]{2,23}"}
             bind:value={username}
           />
+          {#if mode === "register"}
+            <small>Public. Start with a letter, then use letters, numbers or underscores.</small>
+          {/if}
         </label>
       {:else if mode === "delete-account"}
         <p role="alert">
@@ -182,6 +180,9 @@
           maxlength="128"
           bind:value={password}
         />
+        {#if mode === "register"}
+          <small>At least 12 characters. There’s no email reset, so save it somewhere safe.</small>
+        {/if}
       </label>
       {#if mode === "password"}
         <label>
@@ -194,23 +195,13 @@
             bind:value={next}
             autocomplete="new-password"
           />
+          <small>At least 12 characters. There’s no email reset, so save it somewhere safe.</small>
         </label>
       {/if}
       {#if beforeLogout && (mode === "register" || mode === "login")}
-        <p>
-          Signed-in notes, progress, code, inputs and project files sync with
-          your account. Keep secrets out of these files.
-        </p>
         <label class="guest-copy">
-          <input type="checkbox" bind:checked={copyGuest} /> Copy guest work from
-          this browser to my account
+          <input type="checkbox" bind:checked={copyGuest} /> Copy my guest work to this account
         </label>
-      {/if}
-      {#if mode === "register" || mode === "password"}
-        <p>
-          Use 12–128 characters. Save your password somewhere safe. There’s no
-          email reset.
-        </p>
       {/if}
       <div class="actions">
         <button class="action" disabled={busy}>
@@ -227,10 +218,30 @@
             ? "Back"
             : mode === "login"
               ? "Create account"
-              : "Already registered? Sign in"}
+              : "I have an account"}
         </button>
       </div>
     </form>
   {/if}
   {#if message}<p role="status">{message}</p>{/if}
 </dialog>
+
+<style>
+  .account-title .close {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    padding: 0;
+    border: 0;
+    color: var(--muted);
+    background: none;
+  }
+  .close svg {
+    width: 16px;
+    height: 16px;
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 1.6;
+  }
+</style>

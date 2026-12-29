@@ -1,5 +1,6 @@
 <script>
   import { onMount, untrack } from "svelte";
+  import Dropdown from "../../components/Dropdown.svelte";
   import { records } from "./store.js";
   import { compare, restore } from "./versions.js";
   let { studio } = $props();
@@ -18,6 +19,9 @@
     void studio.draftRevision;
     return editor.source;
   });
+  let saved = $derived(
+    versions.map((v) => ({ value: v.id, label: v.name, detail: date(v.created) })),
+  );
   let left = $derived(versions.find((v) => v.id === from)),
     right = $derived(versions.find((v) => v.id === to));
   let source = $derived(right?.source ?? current);
@@ -76,7 +80,7 @@
 </script>
 
 <div class="pad scroll">
-  <p class="fileLabel">main.{editor.lang} · Saved on this device</p>
+  <p class="fileLabel">main.{editor.lang}, saved on this device</p>
   {#if studio.example}<p>Return to your exercise to save and restore snapshots.</p>
   {:else}
     <form class="toolRow capture" onsubmit={save}>
@@ -92,18 +96,30 @@
       </p>{/if}
     {#if left}
       <div class="toolRow versions">
-        <label>
-          Snapshot<select bind:value={from} disabled={busy} onchange={() => (message = "")}>
-            {#each versions as v}<option value={v.id}>{v.name} · {date(v.created)}</option>{/each}
-          </select>
-        </label>
-        <label>
-          Compare with<select bind:value={to} disabled={busy} onchange={() => (message = "")}>
-            <option value="">Current draft</option>{#each versions as v}<option value={v.id}>
-                {v.name} · {date(v.created)}
-              </option>{/each}
-          </select>
-        </label>
+        <div>
+          Snapshot<Dropdown
+            label="Snapshot"
+            options={saved}
+            value={from}
+            disabled={busy}
+            onchange={(id) => {
+              from = id;
+              message = "";
+            }}
+          />
+        </div>
+        <div>
+          Compare with<Dropdown
+            label="Compare with"
+            options={[{ value: "", label: "Current draft" }, ...saved]}
+            value={to}
+            disabled={busy}
+            onchange={(id) => {
+              to = id;
+              message = "";
+            }}
+          />
+        </div>
       </div>
       <div class="toolRow">
         <strong class="good">+{added}</strong><strong class="bad">−{removed}</strong><button
@@ -125,11 +141,6 @@
       </div>
       <p>
         Restoring replaces only main.{editor.lang}. A snapshot of your current draft is saved first.
-      </p>
-    {:else if !busy}
-      <p>
-        Save a version before you try a different approach. Compare it with your draft or another
-        snapshot, then restore it at any time.
       </p>
     {/if}
   {/if}
